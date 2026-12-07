@@ -3,8 +3,12 @@ info:
   title: Madkastellet Kantineplatform – Takeaway (fase 2)
   version: 0.2.0
   description: >
-    Takeaway-delen af API'et. Flettes ind i backend/openapi.yaml. Fælles skemaer
-    (Error, auth) er gentaget her, så filen kan valideres alene.
+    Takeaway-delen af API'et. Bygger på fase 1's openapi-core.yaml og flettes ind i
+    backend/openapi.yaml ved siden af den. Filen tilføjer kun nye paths. /admin/products,
+    /admin/prices, /admin/outlets og webhooket /payments/webhooks/nets er defineret i
+    openapi-core.yaml og gentages ikke her. Takeaway-retter oprettes med core's
+    /admin/products med kind = takeaway. Fælles skemaer (Error, GuestType, PaymentMethod) er
+    gentaget identisk med core, så filen kan valideres alene.
 servers:
   - url: http://localhost:3000/api
 security:
@@ -13,7 +17,6 @@ tags:
   - name: takeaway-guest
   - name: takeaway-staff
   - name: takeaway-admin
-  - name: payments
 paths:
   /takeaway/outlets:
     get:
@@ -127,19 +130,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '504': { $ref: '#/components/responses/GatewayTimeout' }
-  /payments/webhooks/nets:
-    post:
-      tags: [payments]
-      summary: Webhook fra Nets (fælles med frokost). Udløser kun verificering.
-      security: []
-      parameters:
-        - { name: Authorization, in: header, required: true, schema: { type: string }, description: Den hemmelige værdi, der blev sendt med ved oprettelsen }
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, additionalProperties: true } } }
-      responses:
-        '200': { description: Modtaget }
-        '401': { $ref: '#/components/responses/Unauthorized' }
   /staff/takeaway/orders:
     get:
       tags: [takeaway-staff]
@@ -206,54 +196,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /admin/products:
-    post:
+  /admin/products/{productId}/outlets:
+    put:
       tags: [takeaway-admin]
-      summary: Opret produkt (kind = takeaway) med salgssteder (FR-023)
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } }
-      responses:
-        '201': { description: Oprettet }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /admin/products/{productId}:
-    patch:
-      tags: [takeaway-admin]
-      summary: Ret eller deaktivér produkt (påvirker ikke betalte bestillinger)
+      summary: Salgssteder, der udleverer en takeaway-ret (product_outlets, FR-023)
       parameters: [ { name: productId, in: path, required: true, schema: { type: integer } } ]
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } }
-      responses:
-        '200': { description: Opdateret }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /admin/prices:
-    post:
-      tags: [takeaway-admin]
-      summary: Ny pris pr. produkt og gæstetype fra en dato (afslutter den gamle)
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [productId, guestType, amountOre, validFrom]
               additionalProperties: false
+              required: [outletIds]
               properties:
-                productId: { type: integer }
-                guestType: { $ref: '#/components/schemas/GuestType' }
-                amountOre: { type: integer, minimum: 1 }
-                validFrom: { type: string, format: date-time }
+                outletIds: { type: array, items: { type: integer } }
       responses:
-        '201': { description: Oprettet }
+        '200': { description: Gemt }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Produktet er ikke kind = takeaway, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /admin/outlets/{outletId}/takeaway-settings:
     put:
       tags: [takeaway-admin]
@@ -295,6 +259,7 @@ components:
       type: object
       additionalProperties: false
       required: [outletId, pickupAt, lines, paymentMethod]
+      description: Højst 20 stk. i alt pr. bestilling (summen af quantity); ellers 400.
       properties:
         outletId: { type: integer }
         pickupAt: { type: string, format: date-time }
@@ -343,15 +308,6 @@ components:
         productId: { type: integer }
         name: { type: string }
         quantity: { type: integer }
-    ProductInput:
-      type: object
-      additionalProperties: false
-      properties:
-        kind: { type: string, enum: [lunch, takeaway] }
-        name: { type: string, maxLength: 80 }
-        description: { type: string, maxLength: 300 }
-        active: { type: boolean }
-        outletIds: { type: array, items: { type: integer } }
     TakeawaySettings:
       type: object
       additionalProperties: false
@@ -367,14 +323,20 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, example: SLOT_UNAVAILABLE }
-        message: { type: string, description: Dansk tekst om hvad der gik galt og hvad brugeren skal gøre }
-        details: { type: object, additionalProperties: true }
+        code: { type: string, example: PAYMENT_DECLINED }
+        message: { type: string, example: Betalingen blev afvist. Prøv igen eller vælg en anden betalingsmetode. }
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
   responses:
     BadRequest: { description: Ugyldigt input, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Unauthorized: { description: Manglende eller ugyldigt login, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-    Forbidden: { description: Forkert rolle eller ikke din ressource, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-    NotFound: { description: Findes ikke, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Forkert rolle, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Findes ikke (eller tilhører en anden bruger), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Conflict: { description: Tilstanden tillader det ikke (fx allerede udleveret, ret deaktiveret eller frist overskredet), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     GatewayError: { description: Nets afviste oprettelsen, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     GatewayTimeout: { description: Nets svarede ikke; betalingen afventer, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }

@@ -67,8 +67,9 @@ Hvilke salgssteder der udleverer en takeaway-ret (FR-023).
 UNIQUE (`order_id`, `product_id`).
 
 ### `historical_sales` *(fælles, udvides)*
-Nye kolonner: `sales_type` (`lunch`/`takeaway`/`other`) og `pickup_hub_id` FK NULL
-(NULL vises som "Ukendt"). `source = 'import'`.
+Kolonnen `sales_type` oprettes af fase 1 (`lunch`/`other`, se `data-model-fase1.md`). Fase 2
+tilføjer værdien `takeaway` og den nye kolonne `pickup_hub_id` FK NULL (NULL vises som
+"Ukendt"). `source = 'import'`.
 
 ## Tilstande
 
@@ -83,6 +84,9 @@ pending_payment ──(Nets verificeret)──▶ paid ──(staff)──▶ re
 ```
 
 - Kun `paid`, `ready`, `handed_out` og `not_collected` vises for personalet.
+- Visningsnavne for gæsten (spec2 FR-015): `pending_payment` = Afventer betaling, `paid` = Betalt,
+  `ready` = Klar til afhentning, `handed_out` = Udleveret, `not_collected` = Ikke afhentet,
+  `failed` = Ikke gennemført.
 - `handed_out` kan kun sættes fra `paid` eller `ready`, med `UPDATE … WHERE status IN (…)`;
   0 rækker → 409 "Allerede udleveret".
 
@@ -91,7 +95,8 @@ pending_payment ──(Nets verificeret)──▶ paid ──(staff)──▶ re
 
 ## Valideringsregler (fra spec)
 
-- Mindst én linje; samlet højst 20 stk. pr. bestilling (antaget; justeres i stamdata ved behov).
+- Mindst én linje; højst 20 stk. pr. linje og højst 20 stk. i alt pr. bestilling (spec2,
+  Assumptions). Grænsen ligger i koden og er ikke stamdata.
 - Ukendte felter i request giver 400 (pris, gæstetype, beløb).
 - `pickup_at` skal være et interval fra `takeaway_settings`, i fremtiden, før fristen for dagen og
   inden for horisonten.

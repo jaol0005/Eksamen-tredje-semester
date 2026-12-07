@@ -297,8 +297,10 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
   afhentningstidspunkt. Ordrenummeret SKAL være kort nok til at blive sagt eller læst højt ved
   afhentning. *Kilde: AFG, C3 (digital betalingsbekræftelse), C4.*
 - **FR-015**: Gæsten SKAL kunne se sine kommende og tidligere takeaway-bestillinger med status
-  (Afventer betaling, Betalt, Klar til afhentning, Udleveret, Ikke afhentet) og åbne
-  ordrebekræftelsen igen. *Kilde: INT (planlægning), C4.*
+  (Afventer betaling, Betalt, Klar til afhentning, Udleveret, Ikke afhentet, Ikke gennemført) og
+  åbne ordrebekræftelsen igen. "Ikke gennemført" bruges, når betalingen er afvist, annulleret
+  eller ikke blev bekræftet i tide, og den viser ingen ordrebekræftelse. *Kilde: INT
+  (planlægning), C2, C4.*
 - **FR-016**: Afhentning MÅ IKKE kræve scanning. Personalet finder bestillingen ud fra
   ordrenummer eller navn. *Kilde: C3 (ingen scanning), AFG (QR-scanning er en senere
   udvidelse), INT (takeaway er svær at snyde med, fordi den er forudbetalt).*
@@ -415,13 +417,18 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 
 - Takeaway er aftensmad, der hentes samme dag efter frokost på et takeaway-salgssted i hver
   HUB, som det fremgår af kassedataene. Hvilket salgssted i HUB1 der udleverer, er stamdata.
-- Prisen på takeaway er 40 kr. pr. ret for alle gæster ifølge Prisoversigt.xlsx og kassedataene
-  (*Dagens kage* 20–40 kr.). Prisen gemmes alligevel pr. gæstetype, så Madkastellet kan indføre
-  en intern pris uden en ændring i systemet.
+- Prisen på takeaway er 40 kr. pr. stk. for alle gæster og alle retter, også *Dagens kage*,
+  ifølge Prisoversigt.xlsx ("Take away" 40 kr.). Kassedataene viser 4 kager i september, heraf
+  én solgt til 20 kr.; den betragtes som en undtagelse. Prisen gemmes alligevel pr. produkt og
+  gæstetype, så Madkastellet kan ændre kagens pris eller indføre en intern pris uden en
+  ændring i systemet.
 - Afhentning sker i intervaller på 15 minutter, bestillingsfristen er kl. 14.00 samme dag, og
   horisonten er 5 åbningsdage frem. Værdierne er testdata og ændres af admin.
 - Der er ingen kapacitetsgrænse pr. afhentningsinterval i fase 2; ca. 51 retter pr. dag
   fordelt på tre HUB'er (KD-TA) giver ikke behov for det.
+- En bestilling kan højst indeholde 20 stk. i alt. Kassedataene viser ca. 2,2 stk. pr. bestilling
+  (KD-TA), så grænsen rammer kun fejlindtastninger og misbrug. Større bestillinger hører under
+  mødeforplejning (fase 3).
 - Personalet udleverer takeaway som i dag; den eneste nye handling er et tryk på "Klar" og
   "Udleveret" i oversigten. Hvordan bestillinger findes og udleveres i dag, er ikke kortlagt
   i BPMN as-is, som kun dækker frokostbetalingen.

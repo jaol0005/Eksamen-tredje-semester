@@ -26,10 +26,10 @@ gæsten betaler via Nets og viser en digital betalingsskærm ved buffeten. QR-sc
 registrering af den faktiske udlevering er en mulig senere udvidelse, som beskrives i TO-BE,
 og ligger uden for prototypen (constitution "Afgrænsning"). Hverken fase 1 eller fase 2 bygger
 derfor QR-scanning. Takeaway genbruger fase 1's profil, gæstetype, stamdata, betalingsadapter
-og dataimport. Hvis fase 1 ikke er bygget, når fase 2 startes, bygges disse fælles dele i
-fase 2's Foundational-fase (se [tasks2.md](./tasks2.md)). Tasks, der hører til den fælles kerne,
-er markeret **[Fælles]** i tasks2. Når fase 1 får sin egen plan og sine egne tasks, flyttes de
-[Fælles]-tasks dertil, og tasks2 henviser i stedet til dem, så kernen ikke bygges to gange.
+og dataimport. Fase 1 ejer den fælles kerne ([plan.md](./plan.md), afsnittet "Fælles kerne og
+fase 2"), og den bygges kun dér. [tasks2.md](./tasks2.md) henviser til fase 1's [Kerne]-tasks i
+stedet for at bygge dem igen, og takeaway-kontrakten udvider `openapi-core.yaml` uden at
+definere dens paths igen. Fase 2's migrationer nummereres efter fase 1's (004 og 005).
 
 ## Technical Context
 
@@ -128,7 +128,7 @@ backend/
 │   │   ├── locations/           # hubs, outlets (HUB og salgssted er separate entiteter)
 │   │   ├── catalog/             # products, prices
 │   │   ├── payments/            # PaymentService, webhook
-│   │   ├── takeaway/            # routes, service, slots, order-number, expiry-job
+│   │   ├── takeaway/            # routes, service, slots, order-number, job for "Ikke afhentet"
 │   │   └── import/              # historiske kassedata
 │   └── lib/                     # time (UTC/dansk tid), money (øre)
 └── tests/
@@ -168,8 +168,9 @@ afhentningsopsætning.
    - trækker beløbet (`POST /v1/payments/{id}/charges` med `Idempotency-Key`)
    - sætter betalingen `confirmed` og bestillingen `paid` i samme transaktion
 5. Afvist eller annulleret → `failed`; intet svar inden for 10 s → forbliver `pending`, og
-   gæsten ser "Betalingen afventer bekræftelse". Et baggrundsjob annullerer `pending` betalinger,
-   der er ældre end 15 minutter, og frigiver bestillingen.
+   gæsten ser "Betalingen afventer bekræftelse". Fase 1's job for afventende betalinger
+   annullerer `pending` betalinger, der er ældre end 15 minutter, og kalder takeaways
+   `onPaymentFailed()`, som sætter bestillingen `failed`.
 6. Sen bekræftelse: Hvis `verify()` finder en reserveret eller trukket betaling hos Nets, men
    bestillingen allerede er `failed` (fx annulleret af jobbet), sætter den ikke bestillingen til
    `paid`. Den annullerer reservationen (`POST /v1/payments/{id}/cancels`) eller refunderer et

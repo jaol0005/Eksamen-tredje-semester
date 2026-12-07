@@ -2,7 +2,7 @@
 
 **Feature Branch**: `001-frokostbetaling`
 **Created**: 2026-12-04
-**Updated**: 2026-12-07 (tilpasset constitution 2.0.0)
+**Updated**: 2026-12-07 (tilpasset constitution 2.0.0; rettet efter analyze af plan og tasks)
 **Status**: Draft
 **Constitution**: v2.0.0 (versionsforslag, afventer gruppens godkendelse; senest vedtagne version er 1.0.0)
 **Input**: User description: "Fase 1: Gæsten opretter en profil, vælger en standard-HUB og betaler direkte for sit måltid med kort, Apple Pay eller MobilePay via Nets testmiljø. Appen har ingen saldo eller wallet. Efter den bekræftede betaling viser appen en digital betalingsskærm, som gæsten kan vise ved buffeten. Admin vedligeholder kun stamdata og bekræfter gæstetyper. Data skal kunne bruges i Tableau og sammenlignes med de historiske kassedata."
@@ -146,8 +146,8 @@ det ikke ændrer prisen.
    køber frokost, **Then** beregnes den eksterne pris.
 3. **Given** en gæst verificerer en mailadresse fra en lejer, eller admin bekræfter gæstetypen,
    **When** gæsten køber frokost, **Then** beregnes den interne pris.
-4. **Given** en gæst sender en anden pris eller gæstetype med sit køb, **When** serveren beregner
-   prisen, **Then** ignoreres de sendte værdier, og prisen følger den bekræftede gæstetype.
+4. **Given** en gæst sender en pris eller gæstetype med sit køb, **When** serveren modtager
+   købet, **Then** afvises det med 400, og prisen følger altid den bekræftede gæstetype.
 5. **Given** en gæst skifter standard-HUB, **When** gæsten køber næste gang, **Then** er den nye
    HUB forvalgt, og gæsten kan vælge salgssted inden for HUB'en.
 
@@ -370,7 +370,7 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - **Salgssted**: Kantinen, Kayīs, Madboderne (HUB1) og Kantinen (HUB2, HUB3). Selvstændig entitet.
 - **Produkt**: fx Frokost. **Pris**: beløb i øre pr. produkt og gæstetype, med gyldighedsperiode.
 - **Betaling**: én frokost betalt af én gæst; bruger, HUB, salgssted, gæstetype, betalingsmetode,
-  beløb i øre, status (afventer, bekræftet, afvist, annulleret), Nets' reference, tidspunkt,
+  beløb i øre, status (afventer, bekræftet eller ikke gennemført med årsagen afvist, annulleret eller udløbet), Nets' reference, tidspunkt,
   kilde = App, Testbetaling = Ja.
 - **Betalingsbekræftelse**: den verificerede bekræftelse fra Nets; højst én pr. betaling.
 - **Historisk kassetransaktion / importkørsel**: salg fra kassesystemets eksportfiler med
