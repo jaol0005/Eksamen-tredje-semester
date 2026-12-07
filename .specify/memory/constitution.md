@@ -1,55 +1,14 @@
 <!--
-Versionsændring: skabelon uden version → 1.0.0 (første udfyldte version)
-
-Ændrede principper: ingen, da det er første version. Skabelonens fem pladsholdere er erstattet af
-12 principper:
-  1. Sporbarhed fra observation til kode
-  2. Betaling og udlevering hænger sammen
-  3. En betaling giver kun én udlevering
-  4. Hurtigt og enkelt i frokosttravlheden
-  5. Data og priser
-  6. Tableau og måling før og efter
-  7. Sikkerhed, roller og betaling
-  8. Lagdelt arkitektur med en dokumenteret kontrakt
-  9. Dataintegritet
-  10. Robust drift og opstart med én kommando
-  11. Test er beviset for, at løsningen er klar til produktion
-  12. AI og ejerskab
-
-Tilføjede afsnit:
-  - Indledning med dokumenternes roller (constitution, spec og plan)
-  - Kerneprincipper med nøgleord (SKAL, MÅ IKKE, BØR), begrundelse og tjek for hvert princip
-  - Kontekst, problemformulering og afgrænsning (skabelonens afsnit 2)
-  - Teknologiske rammer inkl. sprog og navngivning (skabelonens afsnit 3)
-  - Governance
-
-Fjernede afsnit: ingen.
-
-Præciseringer i forhold til input, som gruppen bør godkende i pull requesten:
-  - Princip 7 og afgrænsningen: admin kan også bekræfte gæstetyper, så de to steder ikke
-    modsiger hinanden.
-  - Princip 7: en mailadresse fra en lejer skal være verificeret af gæsten.
-  - Princip 4: spec angiver det højeste antal trin for betaling og bestilling.
-  - Princip 3: scanneren viser GUL efter en timeout, som planen fastsætter.
-  - Princip 3 og 11: en ukontrolleret udlevering tæller kun én gang, også hvis den sendes igen.
-  - Princip 5: oplysninger, der ikke findes ved en scanning, registreres som ukendte.
-  - Princip 9: kun betalinger fra appen kræver en reference til en bruger, og databasen BØR
-    følge 3. normalform.
-  - Princip 10: testdata omfatter en enhedskonto til scanneren.
-  - Teknologiske rammer: danske betegnelser som Kilde, Testbetaling og GRØN er visningsnavne.
-
-Opfølgning:
-  - Ingen pladsholdere er udskudt, og der er ingen TODO'er.
-  - .specify/ ligger uden for git-repoet Eksamen-tredje-semester. Governance kræver pull
-    requests, så Spec Kit-filerne bør flyttes ind i repoet.
-  - Skabeloner og kommandoer er ikke ændret; de læser constitution, når de køres.
+Versionsforslag 1.0.0 → 2.0.0. Kravet om automatisk QR-kontrol udgår af prototypen.
+Nets testmiljø, digital betalingsbekræftelse og browserdemo erstatter de tidligere demokrav.
+Ændringen afventer gruppens godkendelse.
 -->
 
 # Madkastellet Kantineplatform Constitution
 
 Denne constitution fastlægger principper, kvalitetskrav og teknologiske rammer for Madkastellet
-Kantineplatform, som digitaliserer betaling og betalingskontrol ved frokostserveringen i KLP's tre
-HUB-kantiner i Ørestad. Den gælder for al spec, plan, kode, test og dokumentation i projektet.
+Kantineplatform, som afprøver digital frokostbetaling og synlig betalingsbekræftelse i KLP's
+tre HUB-kantiner i Ørestad. Den gælder for al spec, plan, kode, test og dokumentation i projektet.
 
 Constitution beskriver ikke skærme, funktioner eller arkitektur i detaljer:
 
@@ -87,97 +46,63 @@ omfanget nede frem mod afleveringen.
 problemformuleringen eller en bestemt pain i brugerrejsen. Ved review af spec tjekker vi, at ingen
 funktion mangler en henvisning. En funktion uden en dokumenteret kilde fjernes fra spec.
 
-### 2. Betaling og udlevering hænger sammen
+### 2. Betalingsstatus bekræftes af Nets
 
-- Systemet SKAL gøre det let at betale og svært at lade være.
-- Betalingen SKAL kontrolleres automatisk ved hver udlevering med en QR-scanning og ikke ved
-  stikprøver.
-- En QR-kode MÅ IKKE udstedes, før betalingsgatewayen har bekræftet betalingen over for
-  backenden. En besked fra klienten om, at betalingen er gennemført, er ikke nok.
-- En takeaway-bestilling MÅ IKKE sendes til køkkenet, før betalingen er bekræftet.
-- En betaling, der fejler eller bliver annulleret, MÅ IKKE give en QR-kode eller en bestilling.
-- Hvis gatewayen bekræfter den samme betaling flere gange, SKAL det højst give ét
-  udleveringsbevis og højst én takeaway-bestilling.
+- Backenden SKAL verificere betalingens status hos Nets og knytte bekræftelsen til den
+  rigtige transaktion, før appen viser frokosten som betalt eller sender en betalt
+  takeaway-bestilling til køkkenet.
+- En afvist, afventende eller annulleret betaling MÅ IKKE vise en bekræftelse eller
+  blive sendt til køkkenet som betalt.
+- Gentagne bekræftelser af samme betaling SKAL føre til én gemt betalingsbekræftelse
+  og højst én takeaway-bestilling.
 
-**Begrundelse:** Madkastellet vurderer, at 5–10 % af frokosterne ikke bliver betalt
-(Madkastellets estimat). Grundårsagen er, at betaling og udlevering ikke hænger sammen, og at
-kontrollen kun sker ved stikprøver. Når udleveringen kræver et bevis, som kun en bekræftet
-betaling kan give, bliver det nemmeste at betale. Kun gatewayens bekræftelse er pålidelig, fordi
-en klient kan manipuleres, og da en gateway kan sende den samme bekræftelse flere gange, skal
-systemet kunne tåle gentagelser.
+**Begrundelse:** Den digitale betalingsbekræftelse skal vise den status, backenden har
+verificeret hos Nets. Genforsøg og gentagne bekræftelser er en del af et betalingsflow.
 
-**Sådan tjekker vi det:** Automatiske tests (princip 11) viser, at der ikke udstedes en QR-kode,
-før gatewayen har bekræftet betalingen, at en afvist eller annulleret betaling hverken giver en
-QR-kode eller en bestilling, og at gentagne bekræftelser af den samme betaling kun giver ét
-udleveringsbevis og højst én bestilling. Planen viser, hvordan backenden får bekræftelsen direkte
-fra gatewayen.
+**Sådan tjekker vi det:** Vi gennemfører en testbetaling i Nets testmiljø og viser,
+at appen først bekræfter betalingen efter backendens verificering. Automatiske tests
+dækker afvisning, annullering, afventende status og gentagne bekræftelser.
 
-### 3. En betaling giver kun én udlevering
+### 3. Digital betalingsbekræftelse ved frokost
 
-- En bekræftet betaling SKAL kun kunne godkende én udlevering. Det er betalingen og ikke
-  QR-koden, der markeres som udleveret, så en ny QR-kode til den samme betaling MÅ IKKE give en
-  ekstra udlevering.
-- Serveren SKAL afvise ugyldige, udløbne og allerede anvendte QR-koder og sikre, at højst én af
-  flere samtidige scanninger af den samme betaling bliver godkendt.
-- QR-koden SKAL være signeret og have en kort levetid. Den indeholder kun en sikker reference til
-  betalingen og det, signaturen og levetiden kræver, og den MÅ IKKE indeholde personoplysninger.
-- En QR-kode SKAL valideres af serveren. Scanneren MÅ IKKE selv godkende en kode.
-- Hvis scanneren ikke får svar fra serveren inden for en timeout, som planen fastsætter, SKAL
-  den vise GUL og MÅ IKKE vise GRØN.
-- Ved GUL SKAL udleveringen automatisk registreres som ukontrolleret på enheden og sendes til
-  serveren, når forbindelsen er tilbage, så den tæller med i opgørelsen. Den samme udlevering
-  MÅ IKKE tælle mere end én gang, heller ikke hvis den sendes flere gange, eller hvis serveren
-  nåede at godkende scanningen, før scanneren gav op.
-- Betaling og scanning SKAL kunne spores tilbage til den samme transaktion.
+- Gæsten SKAL kunne åbne en tydelig, interaktiv betalingsskærm på mobilen efter
+  en bekræftet betaling. Skærmen SKAL vise dato og salgssted, og det visuelle udtryk
+  BØR skifte fra dag til dag, så ældre skærmbilleder er lettere at genkende.
+- Demoen SKAL vise, hvordan gæsten kan fremvise betalingsskærmen ved buffeten.
+  Appen registrerer betalingens status. En fysisk udlevering registreres ikke i fase 1.
+- Frokostflowet MÅ IKKE forudsætte scanning eller et særskilt godkendelsestrin for kokkene.
 
-**Begrundelse:** Hvis den samme betaling kan give flere måltider, fx når to personer viser den
-samme kode, eller når gæsten henter en ny kode, er hullet bare flyttet fra kassen til buffeten.
-Signatur, kort levetid og validering på serveren gør det svært at kopiere eller forfalske en
-kode, og personoplysninger hører ikke hjemme i en kode, der vises på en skærm og kan
-fotograferes. GUL i stedet for GRØN betyder, at et netværksudfald aldrig får systemet til at
-godkende noget, det ikke har kontrolleret, og registreringen gør, at de ukontrollerede
-udleveringer stadig kan ses i opgørelsen.
+**Begrundelse:** Skærmen giver gæsten et synligt betalingsbevis og mindsker værdien af
+gamle skærmbilleder. Samme dags skærmbilleder kan stadig kopieres, og en visning af
+betalingen dokumenterer ingen fysisk udlevering.
 
-**Sådan tjekker vi det:** Automatiske tests (princip 11) dækker genbrug, udløb, forfalskning,
-samtidige scanninger, en ny QR-kode til den samme betaling, scanning uden forbindelse og en
-ukontrolleret udlevering, der sendes flere gange. Vi afkoder en QR-kode og tjekker, at den ikke
-indeholder personoplysninger. For en udlevering kan vi finde den betaling, den hører til, og
-omvendt.
+**Sådan tjekker vi det:** Vi åbner skærmen på en iPhone efter en godkendt testbetaling
+og tjekker dato, salgssted og dagens visuelle udtryk. Vi gennemgår TO-BE-processen
+og tjekker, at gæsten kan vise skærmen uden et obligatorisk trin for kokkene.
 
 ### 4. Hurtigt og enkelt i frokosttravlheden
 
-- Løsningen SKAL kunne bruges i spidsbelastningen ved frokost uden at gøre køen længere eller
-  give personalet ekstra arbejde.
-- Gæsten SKAL kunne betale og bestille i få trin. Spec SKAL angive det højeste antal trin fra
-  åbning af appen til en betalt QR-kode og til en bekræftet takeaway-bestilling.
+- Gæsten SKAL kunne betale og bestille i få trin. Spec SKAL angive det højeste antal
+  trin fra åbning af appen til betalingsbekræftelsen og til en bekræftet takeaway-bestilling.
 - Brugerfladen SKAL være på dansk og fungere på mobil, tablet og computer.
 - Fejlbeskeder SKAL forklare, hvad der gik galt, og hvad brugeren skal gøre nu.
-- Scanneren SKAL tydeligt vise GRØN (godkendt), RØD (afvist, ugyldig, udløbet eller allerede
-  brugt) eller GUL (kan ikke valideres) sammen med en kort besked. Scanningen MÅ IKKE kræve, at
-  nogen skriver noget ind.
-- Fra scanneren har aflæst en kode, til svaret er synligt, SKAL der gå under 2 sekunder (p95).
-- Kassedataene viser en spidsbelastning kl. 11.30–11.44 med op til ca. 11 transaktioner i
-  minuttet. Belastningstesten SKAL mindst dække det dobbelte.
-- Planen SKAL angive, hvor mange samtidige scanninger der testes, og hvordan tiden måles.
+- Egne API-kald til opslag af betalingsstatus SKAL svare på under 2 sekunder (p95).
+  Kassedata viser op til ca. 11 transaktioner pr. minut kl. 11.30–11.44.
+  Belastningstesten SKAL mindst dække det dobbelte, og planen SKAL beskrive målingen.
 
-**Begrundelse:** Frokostserveringen er samlet i et kort tidsrum. Hvis løsningen gør køen længere
-eller giver personalet nye opgaver, bliver den ikke brugt, og så er hullet tilbage. Det var netop
-omkostningen ved at sætte kokkene til at kontrollere betalingen, der gjorde, at kontrollen kun
-skete ved stikprøver. Farver og korte beskeder kan aflæses hurtigt og på afstand i en travl kø.
+**Begrundelse:** Frokostserveringen er samlet i et kort tidsrum. Få trin og en
+tydelig betalingsstatus hjælper gæsterne med at komme hurtigt igennem købet.
 
-**Sådan tjekker vi det:** En belastningstest med k6 på mindst det dobbelte af spidsbelastningen
-viser, at svaret på en scanning er synligt på under 2 sekunder (p95), målt som planen beskriver.
-Vi tæller trinene i betalings- og bestillingsflowet og sammenligner med det antal, spec angiver.
-Vi afprøver brugerfladen og fejlbeskederne på mobil, tablet og computer. Vi sammenligner
-udleveringen med BPMN-modellen af den nuværende proces og tjekker, at personalet ikke får nye
-opgaver.
+**Sådan tjekker vi det:** Vi tæller trinene, afprøver brugerfladen på mobil, tablet og
+computer og måler API'ets svartid med k6. Vi afprøver betalingsflowet med Nets testmiljø
+som et separat demoforløb.
 
 ### 5. Data og priser
 
-- Appen SKAL registrere betalinger, takeaway-bestillinger og scanninger (godkendt, afvist eller
-  ukontrolleret) med HUB, salgssted, gæstetype (intern eller ekstern), betalingsmetode, beløb og
-  tidspunkt. En oplysning, der ikke findes, fx betalingsmetoden ved en scanning af en forfalsket
-  kode, registreres som ukendt.
+- Appen SKAL registrere betalinger og takeaway-bestillinger med HUB, salgssted,
+  gæstetype, betalingsmetode, beløb og tidspunkt. Ukendte oplysninger i importerede
+  data registreres som ukendte.
+
 - Priser SKAL altid beregnes på serveren ud fra den bekræftede gæstetype og MÅ IKKE beregnes ud
   fra en værdi, klienten sender.
 - Tidsstempler SKAL gemmes i UTC og vises i dansk tid.
@@ -218,7 +143,8 @@ interviewet bruges, står de som Madkastellets estimater.
   HUB3 hver omfatter én kantine.
 - En før/efter-måling af betalingsgraden SKAL bygge på både antal betalte og antal udleverede
   frokoster i sammenlignelige perioder. Kassedata alene kan ikke vise betalingsgraden, fordi et
-  måltid, der aldrig bliver slået ind, ikke efterlader spor.
+  måltid, der aldrig bliver slået ind, ikke efterlader spor. En før/efter-måling kræver
+  derfor særskilt optælling af udleverede frokoster ved en eventuel pilot.
 
 **Begrundelse:** Dashboardet viser, hvor stort frokostsalget er, hvordan det varierer mellem
 HUB'erne, og hvornår der er mest aktivitet ved kasserne. De travleste kvarterer bruges som
@@ -236,7 +162,6 @@ Kilde = App og Testbetaling = Ja.
   - **Gæst:** kan betale og bestille.
   - **Personale:** kan se og opdatere takeaway-bestillinger.
   - **Admin:** kan vedligeholde stamdata og bekræfte gæstetyper.
-- Scannerenheden SKAL logges ind med en enhedskonto, der kun har adgang til at scanne.
 - En gæst kan angive at være intern, men MÅ IKKE få den interne pris, før gæstetypen er
   bekræftet, fx med en mailadresse fra en lejer, som gæsten har verificeret, eller af admin.
   Indtil da er gæsten ekstern. Gæstetypen MÅ IKKE kunne vælges ved et køb.
@@ -244,18 +169,16 @@ Kilde = App og Testbetaling = Ja.
 - Alt input SKAL valideres på serveren.
 - Secrets MÅ IKKE ligge i git. Repoet har kun en `.env.example`.
 - Logs MÅ IKKE indeholde adgangskoder, tokens eller andre følsomme oplysninger.
-- Alle betalinger SKAL gennemføres i betalingsgatewayens testmiljø og vises tydeligt som
+- Alle betalinger SKAL gennemføres i Nets testmiljø og vises tydeligt som
   "Testbetaling". Der MÅ IKKE bruges rigtige penge.
 - Vores egen server MÅ IKKE håndtere kortdata, kun tokens og betalingsstatus fra gatewayen.
-- Planen SKAL angive for kort, Apple Pay og MobilePay, hvad der testes i gatewayens testmiljø,
-  og hvad der eventuelt simuleres.
+- Planen SKAL angive for kort, Apple Pay og MobilePay, hvad der testes i Nets testmiljø,
+  hvad der eventuelt simuleres, og hvad der er udskudt.
 
 **Begrundelse:** Prisforskellen mellem interne og eksterne gæster bliver et nyt sted at snyde,
 hvis gæsten selv kan vælge sin gæstetype, eller hvis en mailadresse kan bruges uden at være
-verificeret. Rollerne begrænser, hvad en konto kan bruges til; en scannerenhed, der står fremme
-ved buffeten, kan fx kun scanne. Når vores server aldrig ser kortdata, ligger ansvaret for
-kortsikkerheden (PCI DSS) hos gatewayen. Testmiljøet gør det muligt at vise et rigtigt
-betalingsflow, uden at nogen bliver trukket penge.
+verificeret. Rollerne begrænser, hvad en konto kan bruges til. Kortdata indtastes hos
+Nets. Testmiljøet gør det muligt at demonstrere betalingen med testdata.
 
 **Sådan tjekker vi det:** Automatiske tests viser 401 og 403 for de beskyttede endpoints, at en
 gæst, der ikke er bekræftet som intern, får den eksterne pris, og at en gæst hverken kan ændre
@@ -274,7 +197,7 @@ hvad der simuleres for kort, Apple Pay og MobilePay.
   autentifikation og fejlsituationer, og det SKAL kunne afprøves i Swagger UI. Dokumentationen er
   kontrakten mellem frontend og backend.
 - Systemet SKAL være delt op i selvstændige moduler med klare grænser: brugere, HUB'er og
-  salgssteder, produkter og priser, betalinger, QR og scanning, takeaway og dataimport.
+  salgssteder, produkter og priser, betalinger, takeaway og dataimport.
 - API'et SKAL have endpoints til de centrale data (brugere, HUB'er, salgssteder, produkter,
   priser, betalinger og bestillinger), så senere faser kan bygges på API'et uden at ændre
   databasen direkte.
@@ -287,7 +210,7 @@ hvad der simuleres for kort, Apple Pay og MobilePay.
 
 **Begrundelse:** En dokumenteret kontrakt gør det muligt at udvikle frontend og backend
 sideløbende og at teste API'et uden frontenden. Når al forretningslogik ligger i backenden, kan
-reglerne om betaling, pris og udlevering ikke omgås fra klienten. Adapter-interfaces gør det
+reglerne om betaling, pris og bestilling ikke omgås fra klienten. Adapter-interfaces gør det
 muligt at skifte betalingsgateway eller tilføje en live-integration med kassesystemet uden at
 ændre forretningslogikken, og endpoints til de centrale data gør, at senere faser kan bygges
 uden at gå uden om API'et.
@@ -306,20 +229,20 @@ Planen viser, hvordan fase 3 kan tilføjes som nye moduler uden at ændre kernen
 - HUB og salgssted SKAL være separate entiteter.
 - Hver betaling fra appen SKAL gemmes som en selvstændig transaktion med reference til bruger,
   HUB, salgssted og tidspunkt.
-- Betalinger, QR-koder, udleveringer og bestillinger SKAL ændres i databasetransaktioner, så
+- Sammenhørende opdateringer af betalinger og bestillinger SKAL ske i databasetransaktioner, så
   data altid er konsistente.
 - Beløb SKAL gemmes som heltal i øre.
 - Ændringer af skemaet SKAL ske med migrationer, der er versioneret i git.
 
 **Begrundelse:** Betalingskontrollen er kun så pålidelig som de data, den bygger på. Foreign keys
-og databasetransaktioner forhindrer fx en udlevering uden en betaling eller en betaling, der kun
+og databasetransaktioner forhindrer fx en betalt bestilling uden en bekræftet betaling eller en betaling, der kun
 er halvt gemt. Heltal i øre undgår afrundingsfejl med decimaltal. Versionerede migrationer gør,
 at den samme database kan genskabes fra en frisk kopi af repoet (princip 10).
 
 **Sådan tjekker vi det:** Migrationerne opretter hele skemaet i en tom database ved opstart.
 Datamodellen i planen viser primærnøgler, foreign keys og separate tabeller for HUB og
 salgssted, og afvigelser fra 3. normalform er begrundet. Alle beløbskolonner er heltal. En
-automatisk test viser, at en fejl midt i en udlevering ruller hele ændringen tilbage.
+automatisk test viser, at en fejl under bekræftelsen af en betalt bestilling ruller hele ændringen tilbage.
 
 ### 10. Robust drift og opstart med én kommando
 
@@ -333,7 +256,7 @@ automatisk test viser, at en fejl midt i en udlevering ruller hele ændringen ti
   ugyldig betaling.
 - Kritiske fejl SKAL logges med tidspunkt og en reference til transaktionen.
 - Ved opstart SKAL der indlæses testdata med HUB1–3, alle salgssteder, produkter med priser,
-  testbrugere for hver rolle og gæstetype og en enhedskonto til scanneren.
+  testbrugere for hver rolle og gæstetype.
 - README SKAL beskrive opstarten, demoopsætningen på iPhone, importen af historiske data og et
   demoforløb.
 - Demoopsætningen SKAL være afprøvet på det netværk og de enheder, der bruges til fremvisningen,
@@ -351,32 +274,26 @@ services bliver healthy, Swagger UI kan åbnes, og testdataene er indlæst. En a
 hvor gatewayen eller databasen ikke svarer, viser, at der ikke opstår en ugyldig betaling. Vi
 gennemfører demoforløbet fra README på det netværk og de enheder, der bruges ved fremvisningen.
 
-### 11. Test er beviset for, at løsningen er klar til produktion
+### 11. Test dokumenterer prototypens vigtigste regler
 
-- De vigtigste forretningsregler SKAL have automatiske tests, også for fejl og misbrug. Testene
-  SKAL mindst dække:
-  - en QR-kode, der bruges to gange, er udløbet eller er forfalsket
-  - to samtidige scanninger af samme kode, hvor højst én godkendes
-  - en ny QR-kode til samme betaling, som ikke giver en ekstra udlevering
-  - gentagne betalingsbekræftelser, som kun giver ét udleveringsbevis og højst én
-    takeaway-bestilling
-  - en afvist eller annulleret betaling, som hverken giver en QR-kode eller en bestilling
-  - en gæst, der ikke er bekræftet som intern, og som derfor får den eksterne pris
-  - en gæst, der forsøger at ændre sin gæstetype eller prisen
-  - en scanning uden forbindelse, som vises GUL og registreres som ukontrolleret
-  - en ukontrolleret udlevering, der sendes flere gange, men kun tæller én gang
+- Automatiske tests SKAL dække:
+  - en testbetaling, der først vises som betalt efter verificering hos Nets via betalingsadapteren
+  - afventende, afviste og annullerede betalinger
+  - manglende svar fra betalingsgatewayen
+  - gentagne og samtidige bekræftelser, der gemmer én betalingsbekræftelse og højst én betalt takeaway-bestilling
+  - intern og ekstern pris samt forsøg på at sende en anden pris eller gæstetype fra klienten
   - 401 og 403 og de øvrige fejlkoder i API'et
-  - en import, som ikke blandes sammen med data fra appen
-- En belastningstest SKAL vise, at princip 4 er opfyldt.
+  - import og tydelig adskillelse mellem historiske data og appens testdata
+- En belastningstest SKAL vise, at API'ets krav i princip 4 er opfyldt.
+- Gruppen SKAL gennemføre et demo-flow mod Nets testmiljø og dokumentere resultatet.
 - Testene SKAL bestå, før der merges til main.
 
-**Begrundelse:** Reglerne om betaling og udlevering er projektets kerne, og fejlene opstår netop i
-kanttilfældene: gentagelser, samtidighed, misbrug og manglende forbindelse. De kan ikke afprøves
-pålideligt i hånden, så de automatiske tests er beviset for, at reglerne holder.
+**Begrundelse:** Testene dokumenterer de vigtigste betalingsregler under normale forhold
+og ved fejl. Demoforløbet afprøver integrationen med Nets testmiljø.
 
-**Sådan tjekker vi det:** Testrapporten viser, at hvert punkt på listen har mindst én test, og at
-alle tests består. Testene køres ved hver pull request til main, manuelt eller i CI, og
-resultatet fremgår af pull requesten. Rapporten fra k6 viser belastningen og svartiden (p95).
+**Sådan tjekker vi det:** Testrapporten viser resultatet for hvert testpunkt. Testene køres
+ved hver pull request til main, manuelt eller i CI, og resultatet fremgår af pull requesten.
+Rapporten fra k6 viser belastningen og svartiden (p95).
 
 ### 12. AI og ejerskab
 
@@ -424,14 +341,15 @@ Projektet er et eksamensprojekt på 3. semester med aflevering den 16. december 
 
 ### Afgrænsning
 
-- **Fase 1, betaling og betalingskontrol:** Gæsten opretter en profil, vælger en standard-HUB og
-  betaler direkte for sit måltid med kort, Apple Pay eller MobilePay. Appen har ingen saldo eller
-  wallet. Efter betalingen får gæsten en QR-kode, som scannes på en scannerenhed (en tablet eller
-  telefon med appens scannerfunktion) ved buffetens indgang. Vi bruger ikke dedikeret
-  scannerhardware.
-- **Fase 2, takeaway:** Gæsten bestiller og betaler takeaway og vælger et afhentningstidspunkt,
-  og køkkenet får en oversigt over bestillingerne. Takeaway bruger den samme profil, betaling og
-  QR-kode som kantinen.
+- **Fase 1, frokostbetaling:** Gæsten opretter en profil, vælger HUB og betaler
+  for sit måltid via Nets testmiljø. Ved bekræftet betaling viser appen den digitale
+  betalingsskærm. Gruppen demonstrerer købet og fremvisningen af skærmen på en iPhone.
+- **Fase 2, takeaway:** Gæsten bestiller og betaler takeaway, vælger et afhentningstidspunkt,
+  og køkkenet får en oversigt over betalte bestillinger. Takeaway bruger samme profil og
+  betalingsintegration som frokost.
+- **Senere udvidelse af betalingskontrollen:** QR-scanning og registrering af den
+  faktiske udlevering kan beskrives som en mulig senere udvidelse i TO-BE. De ligger
+  uden for eksamensprototypens omfang.
 - **Administration:** Administrationen i appen bruges kun til stamdata (HUB'er, salgssteder,
   produkter og priser) og til at bekræfte gæstetyper (princip 7). Rapportering og dashboards
   laves kun i Tableau.
@@ -442,12 +360,12 @@ Projektet er et eksamensprojekt på 3. semester med aflevering den 16. december 
 
 ## Teknologiske rammer
 
-- **Frontend:** React Native med Expo. Én kodebase bruges både til web, som en PWA, og til
-  iPhone. Webversionen køres i Docker og åbnes på localhost. iPhone-demoen køres i Expo Go, og
-  scanneren bruger enhedens kamera direkte.
+- **Frontend:** React Native med Expo. Webversionen bygges som en PWA og køres i Docker.
+  Eksamensdemoen og virksomhedsdemoen åbnes i browseren, også på iPhone via en adresse,
+  telefonen kan nå.
 - **Backend:** Node.js med Express og et REST API, der er dokumenteret med OpenAPI og Swagger UI.
 - **Database:** PostgreSQL.
-- **Betaling:** Betalingsgatewayens testmiljø bag et adapter-interface.
+- **Betaling:** Nets testmiljø bag et adapter-interface.
 - **API-test:** Insomnia og Swagger UI til manuel test af egne endpoints og fejlkoder. Gatewayen
   testes gennem appens betalingsflow.
 - **Belastningstest:** k6, der køres som en container.
@@ -457,7 +375,7 @@ Projektet er et eksamensprojekt på 3. semester med aflevering den 16. december 
 - **Sprog og navngivning:** Dokumentation og brugerflade er på dansk. Navne i kode, API og
   database (fx variabler, endpoints, felter, tabeller, kolonner og enum-værdier) SKAL være på
   engelsk. Danske betegnelser i denne constitution, fx Kilde, App, Historisk import,
-  Testbetaling, GRØN, RØD og GUL, er visningsnavne i brugerfladen og i Tableau.
+  og Testbetaling, er visningsnavne i brugerfladen og i Tableau.
 
 Hvis rammerne skal ændres, kræver det en ændring af constitution.
 
@@ -477,4 +395,4 @@ Hvis rammerne skal ændres, kræver det en ændring af constitution.
   constitution, før den gennemføres.
 - Ved review af en pull request tjekker vi, at ændringen overholder constitution.
 
-**Version**: 1.0.0 | **Vedtaget**: 2026-12-04 | **Senest ændret**: 2026-12-04
+**Versionsforslag**: 2.0.0 | **Senest vedtagne version**: 1.0.0 (2026-12-04) | **Forslag opdateret**: 2026-12-06
