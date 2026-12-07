@@ -320,7 +320,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
   samtidige markeringer. *Kilde: C7, GAP G4.*
 - **FR-021**: En betalt bestilling, der ikke er udleveret, når dagens afhentningstid er slut,
   SKAL få status "Ikke afhentet" og bortfalde uden refusion, som en ikke hentet frokost i fase 1
-  (001 FR-034). Den SKAL kunne skelnes fra udleverede bestillinger i datagrundlaget. *Kilde:
+  (001 FR-016). Den SKAL kunne skelnes fra udleverede bestillinger i datagrundlaget. *Kilde:
   GAP G4, 001 (Clarifications 2026-12-04), C6.*
 - **FR-022**: Personale SKAL kun se bestillinger til de salgssteder, deres konto hører til.
   *Kilde: C7, GAP G6.*
@@ -347,7 +347,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 - **FR-028**: Takeaway-data SKAL kunne trækkes ud til Tableau uden manuel bearbejdning med kun
   læseadgang, i samme udtræk som frokostdata, og takeaway SKAL kunne skelnes fra frokost.
   *Kilde: PF, C5, C6.*
-- **FR-029**: Ved import af de historiske kassedata (001 FR-029) SKAL takeaway-linjer markeres
+- **FR-029**: Ved import af de historiske kassedata (001 FR-026) SKAL takeaway-linjer markeres
   som takeaway, også selv om kassen har dem under *Møde og Konference Mad*. Afhentnings-HUB'en
   SKAL udledes af varetitlen, hvor den står (fx "Dagens varme ret HUB1"), og ellers registreres
   som "Ukendt". Gæstetype registreres som "Ukendt". *Kilde: KD-TA, GAP G6, C5.*
