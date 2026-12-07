@@ -27,7 +27,9 @@ registrering af den faktiske udlevering er en mulig senere udvidelse, som beskri
 og ligger uden for prototypen (constitution "Afgrænsning"). Hverken fase 1 eller fase 2 bygger
 derfor QR-scanning. Takeaway genbruger fase 1's profil, gæstetype, stamdata, betalingsadapter
 og dataimport. Hvis fase 1 ikke er bygget, når fase 2 startes, bygges disse fælles dele i
-fase 2's Foundational-fase (se [tasks2.md](./tasks2.md)).
+fase 2's Foundational-fase (se [tasks2.md](./tasks2.md)). Tasks, der hører til den fælles kerne,
+er markeret **[Fælles]** i tasks2. Når fase 1 får sin egen plan og sine egne tasks, flyttes de
+[Fælles]-tasks dertil, og tasks2 henviser i stedet til dem, så kernen ikke bygges to gange.
 
 ## Technical Context
 
@@ -68,17 +70,20 @@ dag (KD-TA); 10 takeaway-varer; 3 roller
 | 5 | Data og priser | Pris beregnes i `takeaway.service` ud fra bekræftet gæstetype; `price`/`guestType` i request afvises af zod-skemaet (`strict()`). `timestamptz` i UTC, visning med `Europe/Copenhagen`. Felterne `source` og `is_test` på hver bestilling. Read-only view til Tableau. | ✅ |
 | 6 | Tableau og før/efter | Takeaway kommer med i `reporting.v_sales` med `sales_type = 'takeaway'`. Importen afstemmer takeaway i september: 1.128 stk., 45.100 kr. (SC-007). Dashboardets fire visninger ændres ikke. | ✅ |
 | 7 | Sikkerhed og roller | Roller `guest`, `staff`, `admin`; 401/403 via fælles middleware; staff ser kun egne salgssteder (`staff_outlets`). Kun Nets' hostede betalingsside; ingen kortdata. Tabel over kort, Apple Pay og MobilePay i [research.md](../research.md#r2). | ✅ |
-| 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Modulet `takeaway` har egne routes/services og bruger `payments` gennem `PaymentService`; ingen egen betalingsløsning. Kontrakt i [contracts/openapi-takeaway.yaml](./contracts/openapi-takeaway.yaml), flettes ind i `backend/openapi.yaml`. Fase 3 kan tilføjes som nye moduler. | ✅ |
+| 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Seks selvstændige moduler som princip 8 kræver: `users`, `locations` (HUB'er og salgssteder), `catalog` (produkter og priser), `payments`, `takeaway` og `import`. Modulet `takeaway` har egne routes/services og bruger `payments` gennem `PaymentService`; ingen egen betalingsløsning. Kontrakt i [contracts/openapi-takeaway.yaml](./contracts/openapi-takeaway.yaml), flettes ind i `backend/openapi.yaml`. Fase 3 kan tilføjes som nye moduler. | ✅ |
 | 9 | Dataintegritet | 3NF-tabeller med PK/FK (se [data-model.md](../data-model.md)); beløb `integer` i øre; betaling + bestilling i én transaktion; versionerede migrationer. Eneste bevidste denormalisering: pris pr. linje og gæstetype kopieres til bestillingen, fordi en betalt bestilling ikke må ændres af senere prisændringer (FR-023). | ✅ |
-| 10 | Drift med én kommando | Ingen nye services; takeaway kører i `api`. Seed udvides med takeaway-retter, afhentningsopsætning og en personalekonto pr. HUB. Timeout på 10 s mod Nets; manglende svar giver `pending_payment`, aldrig `paid`. | ✅ |
-| 11 | Test | Automatiske tests for verificering, afvist/annulleret/afventende, manglende svar, gentagne og samtidige bekræftelser (én bestilling), pris/gæstetype fra klient, 401/403 og takeaway i importen. | ✅ |
+| 10 | Drift med én kommando | Ingen nye services; takeaway kører i `api`. Seed udvides med takeaway-retter, afhentningsopsætning og en personalekonto pr. HUB. Timeout på 10 s mod Nets og `statement_timeout` på 5 s / forbindelsestimeout på 3 s mod databasen; manglende svar fra Nets eller databasen giver `pending_payment` og en rullet-tilbage transaktion, aldrig `paid`. Fejl i betaling og bestilling logges med tidspunkt, `paymentId` og `orderId`. k6 er et engangsjob i profilen `load` og ikke en driftsservice, så kravet om healthchecks gælder `web`, `api` og `db`. | ✅ |
+| 11 | Test | Automatiske tests for verificering, afvist/annulleret/afventende, manglende svar fra Nets og fra databasen, sen bekræftelse af en udløbet bestilling, gentagne og samtidige bekræftelser (én bestilling), pris/gæstetype fra klient, 401/403 og takeaway i importen. | ✅ |
 | 12 | AI og ejerskab | Promptlog i `docs/prompts/2026-12-07-plan-tasks-fase2.md`; spec, plan og tasks opdateres sammen. | ✅ |
 
 **Re-check efter Phase 1 design**: Datamodellen og kontrakten ændrer ikke vurderingen. Ingen
 overtrædelser; Complexity Tracking er tom.
 
-**Forbehold**: Constitution 2.0.0 er endnu ikke vedtaget. Hvis gruppen beholder v1.0.0, skal
-princip 3 (QR) tjekkes igen, men takeaway bruger heller ikke QR i v1.0.0's afgrænsning.
+**Re-check efter `/speckit-analyze` (2026-12-07)**: Modulerne er delt som princip 8 kræver
+(`locations` og `catalog`), og timeouts og logning mod databasen er tilføjet (princip 10).
+
+**Forbehold**: Constitution 2.0.0 er endnu ikke vedtaget af gruppen. Både fase 1 og fase 2 bygger
+på 2.0.0, så planen skal tjekkes igen, hvis versionsforslaget ændres, før det vedtages.
 
 ## Project Structure
 
@@ -102,7 +107,7 @@ princip 3 (QR) tjekkes igen, men takeaway bruger heller ikke QR i v1.0.0's afgr�
 ### Source Code (repository root)
 
 ```text
-docker-compose.yml               # web (PWA), api, db, k6 (profil "load")
+docker-compose.yml               # web (PWA), api, db med healthchecks; k6 som engangsjob (profil "load")
 .env.example
 
 backend/
@@ -120,7 +125,8 @@ backend/
 │   │   └── pos/                 # PosImportAdapter (eksportfiler)
 │   ├── modules/
 │   │   ├── users/               # profil, login, gæstetype
-│   │   ├── catalog/             # hubs, outlets, products, prices
+│   │   ├── locations/           # hubs, outlets (HUB og salgssted er separate entiteter)
+│   │   ├── catalog/             # products, prices
 │   │   ├── payments/            # PaymentService, webhook
 │   │   ├── takeaway/            # routes, service, slots, order-number, expiry-job
 │   │   └── import/              # historiske kassedata
@@ -144,7 +150,9 @@ load/
 
 **Structure Decision**: Webapplikation med `backend/` og `frontend/` som constitution princip 8
 og de teknologiske rammer beskriver. Takeaway er ét modul i `backend/src/modules/takeaway` og én
-route-gruppe i frontenden, så fase 3 kan tilføjes som nye moduler ved siden af.
+route-gruppe i frontenden, så fase 3 kan tilføjes som nye moduler ved siden af. Gæsten vælger
+afhentningssted ud fra `GET /api/takeaway/outlets`, som kun viser salgssteder med
+afhentningsopsætning.
 
 ## Betalingsflow (takeaway)
 
@@ -162,6 +170,15 @@ route-gruppe i frontenden, så fase 3 kan tilføjes som nye moduler ved siden af
 5. Afvist eller annulleret → `failed`; intet svar inden for 10 s → forbliver `pending`, og
    gæsten ser "Betalingen afventer bekræftelse". Et baggrundsjob annullerer `pending` betalinger,
    der er ældre end 15 minutter, og frigiver bestillingen.
+6. Sen bekræftelse: Hvis `verify()` finder en reserveret eller trukket betaling hos Nets, men
+   bestillingen allerede er `failed` (fx annulleret af jobbet), sætter den ikke bestillingen til
+   `paid`. Den annullerer reservationen (`POST /v1/payments/{id}/cancels`) eller refunderer et
+   trukket beløb, sætter betalingen `failed` og logger hændelsen. Gæsten ser "Bestillingen blev
+   ikke gennemført, og beløbet er frigivet". Så kan en gæst aldrig blive trukket uden en
+   bestilling.
+7. Hvis databasen ikke svarer inden for timeouten, rulles transaktionen tilbage, og
+   betalingen forbliver `pending` hos os; næste `verify()` (fra webhook, tilbagevenden eller job)
+   gør arbejdet færdigt.
 
 ## Complexity Tracking
 

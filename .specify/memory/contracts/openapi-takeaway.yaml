@@ -15,6 +15,19 @@ tags:
   - name: takeaway-admin
   - name: payments
 paths:
+  /takeaway/outlets:
+    get:
+      tags: [takeaway-guest]
+      summary: Salgssteder, der udleverer takeaway, med HUB; gæstens standard-HUB først (FR-003, FR-005)
+      responses:
+        '200':
+          description: Salgssteder med afhentningsopsætning
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TakeawayOutlet' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /takeaway/menu:
     get:
       tags: [takeaway-guest]
@@ -264,6 +277,13 @@ components:
     GuestType: { type: string, enum: [internal, external] }
     PaymentMethod: { type: string, enum: [card, apple_pay, mobilepay] }
     OrderStatus: { type: string, enum: [pending_payment, paid, ready, handed_out, not_collected, failed] }
+    TakeawayOutlet:
+      type: object
+      properties:
+        outletId: { type: integer }
+        name: { type: string }
+        hubCode: { type: string, example: HUB2 }
+        isDefaultHub: { type: boolean }
     MenuItem:
       type: object
       properties:
