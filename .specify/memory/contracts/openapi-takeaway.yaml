@@ -3,14 +3,15 @@ info:
   title: Madkastellet Kantineplatform – Takeaway (fase 2)
   version: 0.2.0
   description: >
-    Takeaway-delen af API'et. Bygger på fase 1's openapi-core.yaml og flettes ind i
+    Takeaway-delen af API'et. Id'er er uuid som i openapi-core.yaml (rettet under /speckit.implement
+    2026-12-08; udkastet brugte integer). Bygger på fase 1's openapi-core.yaml og flettes ind i
     backend/openapi.yaml ved siden af den. Filen tilføjer kun nye paths. /admin/products,
     /admin/prices, /admin/outlets og webhooket /payments/webhooks/nets er defineret i
     openapi-core.yaml og gentages ikke her. Takeaway-retter oprettes med core's
     /admin/products med kind = takeaway. Fælles skemaer (Error, GuestType, PaymentMethod) er
     gentaget identisk med core, så filen kan valideres alene.
 servers:
-  - url: http://localhost:3000/api
+  - url: /api
 security:
   - bearerAuth: []
 tags:
@@ -36,7 +37,7 @@ paths:
       tags: [takeaway-guest]
       summary: Takeaway-retter for et salgssted med pris for gæstens bekræftede gæstetype (FR-003)
       parameters:
-        - { name: outletId, in: query, required: true, schema: { type: integer } }
+        - { name: outletId, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Menu
@@ -52,7 +53,7 @@ paths:
       tags: [takeaway-guest]
       summary: Ledige afhentningstidspunkter for et salgssted og en dag (FR-005, FR-006)
       parameters:
-        - { name: outletId, in: query, required: true, schema: { type: integer } }
+        - { name: outletId, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: date, in: query, required: true, schema: { type: string, format: date }, description: Dansk dato }
       responses:
         '200':
@@ -135,7 +136,7 @@ paths:
       tags: [takeaway-staff]
       summary: Betalte bestillinger for et salgssted og en dag (FR-017, FR-019, FR-022)
       parameters:
-        - { name: outletId, in: query, required: true, schema: { type: integer } }
+        - { name: outletId, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
       responses:
         '200':
@@ -154,7 +155,7 @@ paths:
       tags: [takeaway-staff]
       summary: Produktionsliste – antal pr. ret for dagen og pr. tidspunkt (FR-018)
       parameters:
-        - { name: outletId, in: query, required: true, schema: { type: integer } }
+        - { name: outletId, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
       responses:
         '200':
@@ -200,7 +201,7 @@ paths:
     put:
       tags: [takeaway-admin]
       summary: Salgssteder, der udleverer en takeaway-ret (product_outlets, FR-023)
-      parameters: [ { name: productId, in: path, required: true, schema: { type: integer } } ]
+      parameters: [ { name: productId, in: path, required: true, schema: { type: string, format: uuid } } ]
       requestBody:
         required: true
         content:
@@ -210,7 +211,7 @@ paths:
               additionalProperties: false
               required: [outletIds]
               properties:
-                outletIds: { type: array, items: { type: integer } }
+                outletIds: { type: array, items: { type: string, format: uuid } }
       responses:
         '200': { description: Gemt }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -222,7 +223,7 @@ paths:
     put:
       tags: [takeaway-admin]
       summary: Afhentningsdage, tidsrum, interval, frist og horisont (FR-024)
-      parameters: [ { name: outletId, in: path, required: true, schema: { type: integer } } ]
+      parameters: [ { name: outletId, in: path, required: true, schema: { type: string, format: uuid } } ]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/TakeawaySettings' } } }
@@ -244,14 +245,14 @@ components:
     TakeawayOutlet:
       type: object
       properties:
-        outletId: { type: integer }
+        outletId: { type: string, format: uuid }
         name: { type: string }
         hubCode: { type: string, example: HUB2 }
         isDefaultHub: { type: boolean }
     MenuItem:
       type: object
       properties:
-        productId: { type: integer }
+        productId: { type: string, format: uuid }
         name: { type: string }
         description: { type: string }
         priceOre: { type: integer }
@@ -261,7 +262,7 @@ components:
       required: [outletId, pickupAt, lines, paymentMethod]
       description: Højst 20 stk. i alt pr. bestilling (summen af quantity); ellers 400.
       properties:
-        outletId: { type: integer }
+        outletId: { type: string, format: uuid }
         pickupAt: { type: string, format: date-time }
         paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
         lines:
@@ -272,12 +273,12 @@ components:
             additionalProperties: false
             required: [productId, quantity]
             properties:
-              productId: { type: integer }
+              productId: { type: string, format: uuid }
               quantity: { type: integer, minimum: 1, maximum: 20 }
     OrderLine:
       type: object
       properties:
-        productId: { type: integer }
+        productId: { type: string, format: uuid }
         name: { type: string }
         quantity: { type: integer }
         unitPriceOre: { type: integer }
@@ -293,7 +294,10 @@ components:
         pickupAt: { type: string, format: date-time }
         totalOre: { type: integer }
         paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        methodSimulated: { type: boolean, description: Apple Pay/MobilePay gennemført med testkort (research R2) }
         isTest: { type: boolean, description: Vises som "Testbetaling" }
+        checkoutUrl: { type: [string, 'null'], description: Nets' betalingsside, mens bestillingen afventer betaling }
+        failureReason: { type: [string, 'null'], description: Årsag, når status er failed (declined, cancelled, expired, …) }
         lines: { type: array, items: { $ref: '#/components/schemas/OrderLine' } }
         createdAt: { type: string, format: date-time }
     StaffOrder:
@@ -305,7 +309,7 @@ components:
     ProductCount:
       type: object
       properties:
-        productId: { type: integer }
+        productId: { type: string, format: uuid }
         name: { type: string }
         quantity: { type: integer }
     TakeawaySettings:
