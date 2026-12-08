@@ -289,6 +289,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/hubs:
+    get:
+      tags: [admin]
+      summary: Alle HUB'er og salgssteder inkl. deaktiverede (FR-021)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Hub' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [admin]
       summary: Opret HUB (FR-021)
@@ -587,6 +594,7 @@ components:
         createdAt: { type: string, format: date-time }
         confirmedAt: { type: [string, 'null'], format: date-time }
         canShowReceipt: { type: boolean, description: true kun for bekræftede køb fra i dag (dansk tid) }
+        checkoutUrl: { type: [string, 'null'], description: Nets' betalingsside, mens købet afventer betaling }
     Receipt:
       type: object
       properties:

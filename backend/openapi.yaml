@@ -528,6 +528,23 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
   /admin/hubs:
+    get:
+      tags:
+        - admin
+      summary: Alle HUB'er og salgssteder inkl. deaktiverede (FR-021)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Hub"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags:
         - admin
@@ -1083,6 +1100,32 @@ paths:
           $ref: "#/components/responses/NotFound"
         "504":
           $ref: "#/components/responses/GatewayTimeout"
+  /staff/takeaway/outlets:
+    get:
+      tags:
+        - takeaway-staff
+      summary: Salgssteder med takeaway, som personalet har adgang til (staff_outlets; admin ser alle) (FR-022)
+      responses:
+        "200":
+          description: Salgssteder
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    outletId:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    hubCode:
+                      type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /staff/takeaway/orders:
     get:
       tags:
@@ -1254,6 +1297,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /admin/takeaway-settings:
+    get:
+      tags:
+        - takeaway-admin
+      summary: Afhentningsopsætning og retter pr. salgssted (FR-023, FR-024)
+      responses:
+        "200":
+          description: Ét element pr. salgssted; settings er null, hvis salgsstedet ikke udleverer takeaway
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    outletId:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    hubCode:
+                      type: string
+                    productIds:
+                      type: array
+                      items:
+                        type: string
+                        format: uuid
+                    settings:
+                      oneOf:
+                        - $ref: "#/components/schemas/TakeawaySettings"
+                        - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /admin/outlets/{outletId}/takeaway-settings:
     put:
       tags:
@@ -1631,6 +1709,12 @@ components:
         canShowReceipt:
           type: boolean
           description: true kun for bekræftede køb fra i dag (dansk tid)
+        checkoutUrl:
+          type:
+            - string
+            - "null"
+          description: Nets' betalingsside
+          mens købet afventer betaling: null
     Receipt:
       type: object
       properties:
