@@ -3,13 +3,15 @@ info:
   title: Madkastellet Kantineplatform – kerne og frokost (fase 1)
   version: 0.1.0
   description: |
-    Kontrakt for fase 1 og den fælles kerne (constitution 2.0.0, princip 8).
+    Kontrakt for fase 1 og den fælles kerne (Constitution 2.1.0, lokalt godkendt arbejdsgrundlag; princip 8 og 12).
     Takeaway-endpoints står i openapi-takeaway.yaml. Begge flettes ind i backend/openapi.yaml.
     Alle beløb er heltal i øre. Alle tidspunkter er ISO 8601 i UTC; datoer (serviceDate) er dansk dato.
     Fejl har altid formatet Error med en dansk message.
 servers:
   - url: /api
 security:
+  # Læsekald bruger session-cookie eller native bearer. Mutationer specificerer CSRF for web.
+  - cookieAuth: []
   - bearerAuth: []
 tags:
   - name: auth
@@ -36,6 +38,7 @@ paths:
       tags: [auth]
       security: []
       summary: Opret gæsteprofil (FR-001, FR-002)
+      description: Web sender platform=web og modtager HttpOnly-cookie; native sender platform=native og modtager bearer-token. Origin kontrolleres på web.
       requestBody:
         required: true
         content:
@@ -43,14 +46,15 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [email, password, name, defaultHubId]
+              required: [email, password, name, defaultHubId, platform]
               properties:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 8 }
                 name: { type: string, minLength: 1 }
                 defaultHubId: { type: string, format: uuid }
+                platform: { type: string, enum: [web, native] }
       responses:
-        '201': { description: Oprettet, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '201': { description: Oprettet. Web får session-cookie og CSRF-token; native får bearer-token., headers: { Set-Cookie: { schema: { type: string }, description: HttpOnly; Secure; SameSite=Lax; Path=/; uden Domain } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
         '400': { $ref: '#/components/responses/Error' }
         '409': { description: Mailadressen er i brug, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
@@ -59,6 +63,7 @@ paths:
       tags: [auth]
       security: []
       summary: Log ind (FR-001)
+      description: Web sender platform=web og modtager HttpOnly-cookie; native sender platform=native og modtager bearer-token. Origin kontrolleres på web.
       requestBody:
         required: true
         content:
@@ -66,14 +71,38 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [email, password]
+              required: [email, password, platform]
               properties:
                 email: { type: string, format: email }
                 password: { type: string }
+                platform: { type: string, enum: [web, native] }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '200': { description: OK. Web får session-cookie og CSRF-token; native får bearer-token., headers: { Set-Cookie: { schema: { type: string }, description: HttpOnly; Secure; SameSite=Lax; Path=/; uden Domain } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/csrf:
+    get:
+      tags: [auth]
+      security:
+        - cookieAuth: []
+      summary: Hent CSRF-token til websession
+      responses:
+        '200': { description: CSRF-token til webkald, content: { application/json: { schema: { type: object, required: [csrfToken], properties: { csrfToken: { type: string } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      tags: [auth]
+      summary: Afslut session (web kræver X-CSRF-Token; native sender bearer)
+      responses:
+        '204': { description: Session tilbagekaldt; web-cookie udløbet }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /me:
     get:
@@ -83,6 +112,10 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     patch:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [me]
       summary: Skift standard-HUB eller angiv gæstetype (FR-002, FR-003)
       description: confirmedGuestType kan ikke sættes her; ukendte felter giver 400.
@@ -105,6 +138,10 @@ paths:
 
   /me/guest-type/email-verification:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [me]
       summary: Send verificeringslink til en lejermail (FR-003)
       requestBody:
@@ -126,6 +163,10 @@ paths:
 
   /me/guest-type/email-verification/confirm:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [me]
       summary: Bekræft lejermail med engangslink → intern gæstetype (FR-003)
       requestBody:
@@ -200,6 +241,10 @@ paths:
 
   /lunch/purchases:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [lunch]
       summary: Start køb af én frokost (FR-005, US1 trin 2)
       description: |
@@ -253,6 +298,10 @@ paths:
     parameters:
       - { name: purchaseId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [lunch]
       summary: Bed backenden verificere betalingen hos Nets (FR-007)
       description: Klienten kan ikke selv melde betalingen gennemført; kaldet udløser kun PaymentService.verify().
@@ -297,6 +346,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Opret HUB (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HubInput' } } } }
@@ -308,6 +361,10 @@ paths:
   /admin/hubs/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Ændr eller deaktivér HUB (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HubInput' } } } }
@@ -319,6 +376,10 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /admin/outlets:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Opret salgssted (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OutletInput' } } } }
@@ -330,6 +391,10 @@ paths:
   /admin/outlets/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Ændr eller deaktivér salgssted (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OutletInput' } } } }
@@ -348,6 +413,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Opret produkt (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
@@ -359,6 +428,10 @@ paths:
   /admin/products/{productId}:
     parameters: [ { name: productId, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Ændr eller deaktivér produkt (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
@@ -370,6 +443,10 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /admin/prices:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Ny pris for produkt og gæstetype; afslutter den gældende pris (FR-021)
       description: Ændrer aldrig beløbet på gennemførte betalinger.
@@ -400,6 +477,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Opret lejer med maildomæner (FR-003)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LesseeInput' } } } }
@@ -412,6 +493,10 @@ paths:
   /admin/lessees/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Ændr lejer, domæner eller deaktivér
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LesseeInput' } } } }
@@ -435,6 +520,10 @@ paths:
   /admin/users/{id}/guest-type:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [admin]
       summary: Bekræft eller fjern intern gæstetype (FR-022)
       requestBody:
@@ -457,6 +546,8 @@ paths:
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    cookieAuth: { type: apiKey, in: cookie, name: __Host-madkastellet_session, description: Websession. SameSite=Lax; Secure; HttpOnly; Path=/; uden Domain. }
+    csrfToken: { type: apiKey, in: header, name: X-CSRF-Token, description: Påkrævet sammen med cookieAuth ved state-changing webkald. }
 
   responses:
     Error: { description: Ugyldigt input, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -475,13 +566,20 @@ components:
     GuestType: { type: string, enum: [internal, external] }
     Role: { type: string, enum: [guest, staff, admin] }
     PaymentMethod: { type: string, enum: [card, apple_pay, mobilepay] }
-    PaymentStatus: { type: string, enum: [pending, confirmed, failed] }
+    PaymentStatus: { type: string, enum: [pending, confirmed, failed], description: pending inkluderer usikkert/afventende providerresultat; confirmed kræver backendverificering; failed forklares via failureReason. }
     FailureReason: { type: string, enum: [declined, cancelled, expired, amount_mismatch] }
     AuthResult:
-      type: object
-      properties:
-        token: { type: string }
-        user: { $ref: '#/components/schemas/User' }
+      oneOf:
+        - type: object
+          required: [user, csrfToken]
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            csrfToken: { type: string, description: Kun til web; session-token sendes ikke til JavaScript. }
+        - type: object
+          required: [user, token]
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            token: { type: string, description: Kun native; opbevares i OS-beskyttet SecureStore. }
     User:
       type: object
       properties:
@@ -576,6 +674,7 @@ components:
         paymentId: { type: string, format: uuid }
         checkoutUrl: { type: string, format: uri, description: Nets' hostede betalingsside }
         amountOre: { type: integer }
+        paymentGateway: { type: string, enum: [nets_test, fake] }
     Purchase:
       type: object
       properties:
@@ -588,6 +687,7 @@ components:
         guestType: { $ref: '#/components/schemas/GuestType' }
         method: { $ref: '#/components/schemas/PaymentMethod' }
         methodSimulated: { type: boolean }
+        paymentGateway: { type: string, enum: [nets_test, fake] }
         status: { $ref: '#/components/schemas/PaymentStatus' }
         failureReason: { oneOf: [ { $ref: '#/components/schemas/FailureReason' }, { type: 'null' } ] }
         isTest: { type: boolean, const: true }
@@ -600,6 +700,7 @@ components:
       properties:
         purchaseId: { type: string, format: uuid }
         isTest: { type: boolean, const: true }
+        paymentGateway: { type: string, enum: [nets_test, fake] }
         label: { type: string, example: Testbetaling }
         serviceDate: { type: string, format: date }
         hub: { type: string }

@@ -2,9 +2,17 @@
 
 **Feature Branch**: `002-takeaway`
 **Created**: 2026-12-07
+**Updated**: 2026-12-08 (afstemt med Constitution 2.1.0, lokalt godkendt som arbejdsgrundlag)
 **Status**: Draft
-**Constitution**: versionsforslag 2.0.0 (opdateret 2026-12-06; afventer gruppens godkendelse)
-**Input**: User description: "Fase 2: Gæsten bestiller og betaler takeaway, vælger et afhentningstidspunkt, og køkkenet får en oversigt over betalte bestillinger. Takeaway bruger samme profil og betalingsintegration som frokost. Der er ingen saldo eller wallet; gæsten betaler med kort, Apple Pay eller MobilePay hver gang. Ifølge interviewet ligger værdien i takeaway i bestilling og planlægning og ikke i betalingskontrol."
+**Constitution**: 2.1.0 (lokalt godkendt som arbejdsgrundlag for den selvstændige implementering på `jazmin-implementation`; ikke en gruppe-godkendelse. Gruppens senest vedtagne version er 1.0.0.)
+**Input**: Oprindelig featurebeskrivelse ajourført 2026-12-08: Gæsten bestiller og betaler
+takeaway, vælger afhentningstidspunkt, og køkkenet får en oversigt over betalte bestillinger.
+Takeaway genbruger fase 1's profil, sikre login og betalingsintegration: Nets/Nexi testkort samt
+FakePaymentGateway til test og offline demo med tydelig adskillelse. Takeaway virker via web/PWA
+og genbruger multiplatformarkitekturen for native iOS og Android. Ordrebekræftelse vises først
+efter backendverificering, og gæsten vender sikkert tilbage efter betaling. Der er ingen saldo
+eller wallet. Apple Pay og MobilePay kan tilføjes, når udbyder og aftaler tillader det. Værdien
+ligger i bestilling og planlægning, ikke i betalingskontrol.
 
 ---
 
@@ -23,7 +31,7 @@ dokumenteret problem.
 | **GAP G4, G6** | Gap-analyse: G4 ingen data om bortfald, G6 ingen samlet styring på tværs af HUB'er |
 | **AFG** | Constitution, afsnittet "Afgrænsning", fase 2 |
 | **001** | Spec for fase 1 (`.specify/memory/spec.md`); profil, gæstetype og betaling genbruges herfra |
-| **C1–C12** | Principperne i constitution versionsforslag 2.0.0 |
+| **C1–C13** | Principperne i Constitution 2.1.0, lokalt godkendt for den selvstændige implementering |
 
 > **Faktaboks KD-TA (kassedata, Madkastellets egne tal):**
 >
@@ -50,21 +58,25 @@ Tal fra interviewet er **Madkastellets estimater** (C5).
 
 ### User Story 1 – Gæsten bestiller og betaler takeaway til et afhentningstidspunkt (Priority: P1)
 
-En gæst åbner appen, vælger takeaway, lægger en eller flere retter i kurven, vælger
-afhentningsdag og -tidspunkt og betaler med kort, Apple Pay eller MobilePay. Når betalingen er
-bekræftet, viser appen en digital ordrebekræftelse med ordrenummer, retter, afhentningssted og
-afhentningstidspunkt. Betalingen er den samme som til frokost, og der er ingen saldo.
+En gæst åbner appen på web/PWA eller en forberedt native platform, vælger takeaway, lægger en
+eller flere retter i kurven, vælger afhentningsdag og -tidspunkt og betaler med testkort gennem
+Nets/Nexi testmiljø. Når backenden har verificeret betalingen, vender gæsten sikkert tilbage til
+appen, som viser en digital ordrebekræftelse med ordrenummer, retter, afhentningssted og
+afhentningstidspunkt. FakePaymentGateway bruges til tests og offline demo og vises særskilt som
+simuleret betaling. Betalingen og login genbruges fra frokost; der er ingen saldo.
 
 **Kilder:** INT (værdien ligger i bestilling og planlægning; takeaway er forudbetalt), KD-TA
 (onlinebestilling med forudbetaling, ca. 2,2 retter pr. bestilling), PF ("nemt for gæsterne at
-betale"), AFG, C2, C4, C8.
+betale"), AFG, C2, C4, C7, C8, C12.
 
 **Why this priority**: Uden bestilling og betaling er der ingen takeaway. At gæsten vælger et
 afhentningstidspunkt på forhånd, er det, der gør det muligt for køkkenet at planlægge.
 
 **Independent Test**: Log ind som testgæst, bestil to forskellige retter til et
-afhentningstidspunkt senere i dag, betal i Nets testmiljø og se ordrebekræftelsen; afvis og
-annullér en betaling og se, at der ikke oprettes nogen betalt bestilling.
+afhentningstidspunkt senere i dag, gennemfør Nets/Nexi testkortbetaling og kontrollér sikker
+tilbagevenden samt ordrebekræftelsen efter backendverificering. Afvis og annullér en betaling,
+afprøv afventende status og FakePaymentGateway offline; kontrollér at der ikke vises en
+uretmæssig bekræftelse eller oprettes en betalt bestilling.
 
 **Acceptance Scenarios**:
 
@@ -85,6 +97,16 @@ annullér en betaling og se, at der ikke oprettes nogen betalt bestilling.
    de tidspunkter, der stadig kan vælges.
 6. **Given** en gæst har bestilt, **When** gæsten åbner appen igen senere, **Then** kan gæsten
    se sine kommende og tidligere bestillinger med status og vise ordrebekræftelsen igen.
+7. **Given** gæsten gennemfører betaling på web/PWA, iOS eller Android, **When**
+   betalingsudbyderen sender gæsten tilbage, **Then** vender gæsten tilbage til den påbegyndte
+   appoplevelse, og ordrebekræftelsen vises kun efter backendens verificering.
+8. **Given** Nets/Nexi afviser eller annullerer betalingen, eller status stadig afventer, **When**
+   gæsten vender tilbage, **Then** oprettes ingen betalt bestilling, og køkkenet ser den ikke.
+9. **Given** FakePaymentGateway anvendes til test eller offline demo, **When** den simulerede
+   betaling gennemføres, **Then** vises den som "Simuleret betaling" og ikke som "Testbetaling".
+10. **Given** gæsten logger ud eller sessionen udløber på web/PWA, iOS eller Android, **When**
+    gæsten forsøger at åbne sine bestillinger, **Then** kræves gyldig autentificering, og
+    bestillings- og betalingsoplysninger vises ikke før login.
 
 ---
 
@@ -119,6 +141,8 @@ afvist), log ind som personale og se, at kun de to betalte vises med korrekt sum
    **Then** afvises forsøget (forkert rolle eller manglende login).
 6. **Given** personalet vælger en kommende dag, **When** oversigten åbnes, **Then** vises de
    betalte bestillinger til den dag, så køkkenet kan planlægge indkøb og produktion.
+7. **Given** personale bruger en tablet i køkkenet, **When** de åbner, filtrerer og opdaterer
+   oversigten, **Then** kan de se de samme bestillinger og produktionssummer som på computer.
 
 ---
 
@@ -220,6 +244,16 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
   takeaway-bestilling (C2).
 - **Nets svarer ikke**: bestillingen står som afventende, vises ikke for køkkenet, og gæsten
   trækkes ikke to gange, hvis gæsten prøver igen (C2, C10).
+- **Gæsten vender tilbage efter betaling, men Nets/Nexi-status mangler eller er ugyldig**:
+  ordrebekræftelse vises ikke, og bestillingen forbliver afventende, indtil backendens
+  verificering er gennemført (C2, C12).
+- **Nets/Nexi afviser eller annullerer betalingen**: gæsten kan vende tilbage til appen, men der
+  oprettes ingen betalt bestilling, og køkkenet ser den ikke (C2, C12).
+- **FakePaymentGateway bruges i offline demo**: betalingen vises som simuleret og kan ikke
+  forveksles med en Nets-testkortbetaling (C2, C7, C11).
+- **Gæsten vender tilbage efter logout eller udløbet session**: gæsten skal autentificeres igen
+  før beskyttede oplysninger eller funktioner kan åbnes; retur fra betaling giver ikke adgang i
+  sig selv (C7, C12).
 - **Bestillingsfristen passerer, mens gæsten betaler**: tidspunktet holdes for den bestilling,
   der er startet, hvis betalingen bekræftes inden for betalingens tidsgrænse. Ellers afvises
   bestillingen, og en eventuel betaling annulleres (C2).
@@ -247,9 +281,14 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 
 - **FR-001**: Takeaway SKAL bruge den samme profil, standard-HUB og gæstetype som frokost
   (001 FR-001–FR-004). Gæsten skal ikke oprette en ny profil. *Kilde: AFG, C8.*
-- **FR-002**: Takeaway SKAL betales med den samme betalingsintegration som frokost (Nets
-  testmiljø, kort, Apple Pay eller MobilePay) og MÅ IKKE have sin egen betalingsløsning,
-  saldo eller wallet. *Kilde: AFG, KD-TA (forudbetaling online i dag), C7, C8.*
+- **FR-002**: Takeaway SKAL genbruge fase 1's betalingsintegration, login og
+  multiplatformarkitektur og sikker håndtering af gatewayoplysninger. Den reelle betaling SKAL
+  bruge Nets/Nexi testmiljø med testkort;
+  FakePaymentGateway SKAL kunne bruges til automatiske tests og offline demo og SKAL mærkes som
+  simuleret. Apple Pay og MobilePay kan tilføjes, når de er understøttet og aktiveret af
+  udbyderen, og virksomhedens aftaler tillader det. Takeaway MÅ IKKE have sin egen
+  betalingsløsning, saldo eller wallet. *Kilde: AFG, KD-TA (forudbetaling online i dag), C2, C7,
+  C8, C12.*
 
 #### Menu og bestilling
 
@@ -268,8 +307,9 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 - **FR-007**: En bekræftet takeaway-bestilling SKAL kunne nås på **højst 4 trin** fra åbning af
   appen for en logget ind gæst med standard-HUB og et gemt eller forudfyldt betalingsmiddel:
   (1) vælg retter og antal, (2) vælg afhentningsdag og -tidspunkt, (3) vælg betalingsmetode og
-  tryk "Betal", (4) godkend i kort-/Apple Pay-/MobilePay-dialogen. Ordrebekræftelsen vises
-  derefter automatisk. Første gang kortdata skal tastes ind, tæller indtastningen i Nets'
+  tryk "Betal", (4) godkend i Nets/Nexi testkortvinduet eller en anden aktiveret
+  betalingsmetodes godkendelsesforløb. Ordrebekræftelsen vises derefter automatisk efter
+  backendverificering. Første gang kortdata skal tastes ind, tæller indtastningen i Nets'
   formular som en del af trin 4. Afhentningstidspunktet BØR være forudvalgt til det første
   ledige tidspunkt, så trin 2 kan springes over. *Kilde: PF ("nemt for gæsterne"), C4.*
 
@@ -279,21 +319,24 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
   bekræftede gæstetype og de gældende priser, når bestillingen oprettes. Pris, gæstetype og
   beløb fra klienten MÅ IKKE påvirke beløbet. *Kilde: KD-PRIS, C5, C7.*
 - **FR-009**: Systemet SKAL kun registrere en takeaway-bestilling som betalt, når backenden har
-  verificeret betalingen hos Nets og knyttet bekræftelsen til den rigtige transaktion. En besked
-  fra klienten er ikke nok. *Kilde: C2.*
+  verificeret betalingen hos den valgte gateway og knyttet bekræftelsen til den rigtige
+  transaktion. En Nets/Nexi testbetaling SKAL verificeres hos Nets/Nexi; en klientbesked er ikke
+  nok. *Kilde: C2.*
 - **FR-010**: En afvist, afventende eller annulleret betaling MÅ IKKE give en ordrebekræftelse
   og MÅ IKKE sendes til køkkenet som betalt. *Kilde: C2.*
 - **FR-011**: Gentagne og samtidige bekræftelser af den samme betaling SKAL give én gemt
   betalingsbekræftelse og højst én takeaway-bestilling. *Kilde: C2, C11.*
 - **FR-012**: Betaling og bestilling SKAL opdateres i én databasetransaktion, så der aldrig
   findes en betalt bestilling uden en bekræftet betaling eller omvendt. *Kilde: C9.*
-- **FR-013**: Alle betalinger SKAL gennemføres i Nets testmiljø og vises som "Testbetaling".
-  Systemet MÅ IKKE håndtere kortdata. *Kilde: C7.*
+- **FR-013**: Nets/Nexi-testkortbetalinger SKAL vises som "Testbetaling"; FakePaymentGateway-
+  betalinger SKAL vises som "Simuleret betaling" og MÅ IKKE forveksles med Nets-betalinger.
+  Betaling med rigtige penge MÅ IKKE forekomme. Systemet MÅ IKKE håndtere kortdata. *Kilde:
+  C7, C11.*
 
 #### Ordrebekræftelse og gæstens oversigt
 
-- **FR-014**: Efter bekræftet betaling SKAL appen vise en digital ordrebekræftelse med
-  "Testbetaling", ordrenummer, retter og antal, beløb, afhentningssted og
+- **FR-014**: Efter bekræftet betaling SKAL appen vise en digital ordrebekræftelse med korrekt
+  betalingstype ("Testbetaling" eller "Simuleret betaling"), ordrenummer, retter og antal, beløb, afhentningssted og
   afhentningstidspunkt. Ordrenummeret SKAL være kort nok til at blive sagt eller læst højt ved
   afhentning. *Kilde: AFG, C3 (digital betalingsbekræftelse), C4.*
 - **FR-015**: Gæsten SKAL kunne se sine kommende og tidligere takeaway-bestillinger med status
@@ -341,9 +384,10 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 #### Data, udtræk og import
 
 - **FR-026**: Systemet SKAL registrere hver takeaway-bestilling med HUB, salgssted, gæstetype,
-  betalingsmetode, beløb, bestillingstidspunkt, afhentningstidspunkt, status, kilde og
-  Testbetaling, og hver ret som en linje med antal og beløb i øre. Manglende oplysninger
-  registreres som "Ukendt". *Kilde: PF, KD-TA, GAP G6, C5, C9.*
+  betalingsmetode, gateway-/betalingsmiljø, beløb, bestillingstidspunkt, afhentningstidspunkt,
+  status, kilde og Testbetaling, og hver ret som en linje med antal og beløb i øre. Nets/Nexi-
+  testbetaling og simuleret betaling SKAL kunne skelnes. Manglende oplysninger registreres som
+  "Ukendt". *Kilde: PF, KD-TA, GAP G6, C5, C9.*
 - **FR-027**: Tidspunkter SKAL gemmes i UTC og vises i dansk tid. *Kilde: KD (tidsskifte
   25/10-2026), C5.*
 - **FR-028**: Takeaway-data SKAL kunne trækkes ud til Tableau uden manuel bearbejdning med kun
@@ -360,11 +404,28 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
   opdatere takeaway-bestillinger) og Admin (stamdata). Manglende login afvises som
   uautoriseret, forkert rolle som forbudt. *Kilde: C7.*
 - **FR-031**: Brugerfladen SKAL være på dansk og fungere på mobil, tablet og computer.
-  Køkkenets oversigt SKAL kunne bruges på en tablet i køkkenet. Fejlbeskeder SKAL sige, hvad der
-  gik galt, og hvad brugeren skal gøre nu. *Kilde: C4.*
+  Køkkenets oversigt SKAL kunne bruges på en tablet i køkkenet, herunder filtrering og ændring af
+  bestillingsstatus. Fejlbeskeder SKAL sige, hvad der gik galt, og hvad brugeren skal gøre nu.
+  *Kilde: C4.*
 - **FR-032**: Takeaway SKAL være et selvstændigt modul, der bygger på de samme brugere, HUB'er,
   salgssteder, produkter, priser og betalinger som frokost, med egne endpoints til bestillinger
-  dokumenteret i OpenAPI. *Kilde: C8.*
+  dokumenteret i OpenAPI, og SKAL genbruge fase 1's platformgrænser og miljøkonfiguration.
+  *Kilde: C8, C12.*
+- **FR-033**: Gæsten SKAL kunne bestille og betale takeaway gennem webversionen som PWA, der kan
+  startes med Docker Compose. Fase 2 SKAL være forberedt til native iOS- og Android-builds;
+  offentliggørelse i appbutikker er ikke påkrævet. *Kilde: C10, C12.*
+- **FR-034**: Takeaway SKAL genbruge fase 1's login og autentificering på web/PWA og de
+  native-forberedte platforme. Beskyttede funktioner SKAL kræve gyldig session; logout eller
+  udløbet session MÅ IKKE give adgang, og loginoplysninger eller tokens MÅ IKKE eksponeres i
+  brugerflade, betalingsreturadresse eller logs. *Kilde: C7, C12.*
+- **FR-035**: Efter betaling SKAL gæsten kunne vende sikkert tilbage til den platform, hvor
+  takeaway-bestillingen blev startet. Retur fra Nets/Nexi MÅ IKKE i sig selv oprette en
+  ordrebekræftelse eller vise bestillingen som betalt; det kræver backendens verificering. Kravet
+  gælder web/PWA og native iOS- og Android-forløb. *Kilde: C2, C12.*
+- **FR-036**: Takeaway SKAL anvende samme miljø- og gatewayklassifikation som fase 1, så
+  Nets/Nexi-testbetaling og FakePaymentGateway-simulation kan skelnes i brugerflade og
+  registreringer. Konkrete platform- og API-konfigurationsvalg fastlægges i Plan. *Kilde: C7,
+  C8, C12.*
 
 ### Key Entities *(include if feature involves data)*
 
@@ -383,6 +444,8 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
   til præcis én betaling. Kilde = App, Testbetaling = Ja.
 - **Bestillingslinje**: produkt, antal og beløb i øre, fastlåst ved bestillingen.
 - **Betaling**: som i fase 1, men kan nu høre til enten en frokost eller en takeaway-bestilling.
+  Den registrerer gateway/betalingsmiljø, så Nets/Nexi-testbetaling kan skelnes fra en simuleret
+  FakePaymentGateway-betaling.
 - **Historisk kassetransaktion**: får markeringen takeaway og en afhentnings-HUB, der kan være
   "Ukendt".
 
@@ -395,8 +458,9 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 - **SC-001**: En logget ind gæst kommer fra åbning af appen til en bekræftet takeaway-bestilling
   på højst 4 trin (tælles i flowet). *Kilde: C4.*
 - **SC-002**: 0 bestillinger vises for køkkenet uden en betaling, som backenden har verificeret
-  hos Nets, og 0 betalinger giver mere end én bestilling i testene af afvisning, annullering,
-  afventende status, manglende svar og gentagne eller samtidige bekræftelser. *Kilde: C2, C11.*
+  hos den relevante gateway, og 0 betalinger giver mere end én bestilling i testene af afvisning,
+  annullering, afventende status, manglende svar og gentagne eller samtidige bekræftelser.
+  *Kilde: C2, C11.*
 - **SC-003**: En ny betalt bestilling vises i køkkenets oversigt inden for 30 sekunder i 100 %
   af testene. *Kilde: INT, PF.*
 - **SC-004**: Køkkenets produktionsliste for en dag stemmer i 100 % af testene med summen af de
@@ -404,12 +468,30 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 - **SC-005**: Opslag af bestillinger og betalingsstatus svarer på under 2 sekunder (p95) i den
   samme belastningstest som fase 1 (mindst 22 transaktioner i minuttet). *Kilde: KD, C4.*
 - **SC-006**: 100 % af appens takeaway-bestillinger har HUB, salgssted, gæstetype,
-  betalingsmetode, beløb, bestillings- og afhentningstidspunkt, status, kilde og Testbetaling
-  (eller "Ukendt"). *Kilde: C5.*
+  betalingsmetode, gateway/betalingsmiljø, beløb, bestillings- og afhentningstidspunkt, status,
+  kilde og Testbetaling (eller "Ukendt"). *Kilde: C5, C7.*
 - **SC-007**: De importerede takeaway-data for september 2026 afstemmer med kassedataene:
   1.128 stk. og 45.100 kr. inkl. moms. *Kilde: KD-TA, C6.*
 - **SC-008**: En pris, gæstetype eller et passeret tidspunkt sendt fra klienten ændrer i 100 %
   af testene hverken beløbet eller giver en gyldig bestilling. *Kilde: C5, C7.*
+- **SC-009**: 100 % af vellykkede Nets/Nexi testbetalinger i web/PWA, iOS og Android-testforløb
+  vender gæsten tilbage til appoplevelsen, og ordrebekræftelsen vises kun efter backendens
+  verificering. *Kilde: C2, C12.*
+- **SC-010**: Afvist, annulleret og afventende betaling giver i 100 % af testene ingen
+  ordrebekræftelse og ingen synlig betalt bestilling for køkkenet på alle afprøvede platforme.
+  *Kilde: C2, C11, C12.*
+- **SC-011**: 100 % af Nets/Nexi-testbetalinger vises som "Testbetaling", og 100 % af
+  FakePaymentGateway-betalinger vises som "Simuleret betaling" og kan ikke forveksles i
+  registreringer. *Kilde: C2, C7, C11.*
+- **SC-012**: PWA-demoen starter med Docker Compose og gennemfører bestilling, betaling og sikker
+  tilbagevenden i browseren uden installation fra en appbutik. *Kilde: C10, C12.*
+- **SC-013**: Køkkenpersonale kan gennemføre alle oversigtsopgaver fra US2 på tablet, herunder
+  finde bestillinger, læse produktionssummer og opdatere status. *Kilde: C4, C7.*
+- **SC-014**: Eksamensprojektet gennemfører 0 betalinger med rigtige penge og offentliggør 0 apps
+  i Apple App Store eller Google Play. *Kilde: C7, C12.*
+- **SC-015**: På alle afprøvede platforme giver udløbet eller manglende login 0 adgange til
+  beskyttede takeaway-oplysninger; tokens eller loginoplysninger findes 0 gange i brugerflade,
+  returadresse eller logs. *Kilde: C7, C12.*
 
 ---
 
@@ -434,6 +516,10 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
   i BPMN as-is, som kun dækker frokostbetalingen.
 - Testdata ved opstart dækker takeaway-retterne fra kassedataene, afhentningsopsætning for
   HUB1–3 og en personalekonto pr. HUB (C10).
+- Nets/Nexi testkortbetaling er tilgængelig; Apple Pay og MobilePay regnes ikke for aktiveret,
+  før udbyderen og virksomhedens aftaler tillader dem. FakePaymentGateway kan bruges til tests og
+  offline demo, og vises som simuleret.
+- Native iOS- og Android-forløb kan afprøves i builds uden offentliggørelse i appbutikkerne.
 
 ## Ude af scope for fase 2
 
@@ -446,13 +532,15 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 - Mødeforplejning og lokalebooking (fase 3, kun arkitektur).
 - Rapporter og dashboards i appen (kun i Tableau).
 - Live-integration med kassesystemet og med den nuværende webshop/QuickPay.
-- Rigtige betalinger (kun Nets testmiljø).
+- Rigtige betalinger; kun Nets/Nexi-testkortbetalinger og tydeligt mærkede simulationer er tilladt.
+- Offentliggørelse i Apple App Store og Google Play; native build-forberedelse og afprøvning er
+  fortsat omfattet.
 
 ---
 
 ## Clarifications
 
-_Ingen afklaringer endnu. Kør `/speckit-clarify`, eller afklar de åbne spørgsmål nedenfor med
+_Ingen afklaringer endnu. Kør `$speckit-clarify`, eller afklar de åbne spørgsmål nedenfor med
 Madkastellet, før planen skrives._
 
 Åbne spørgsmål (svarene er indtil videre antaget under Assumptions):
@@ -460,6 +548,14 @@ Madkastellet, før planen skrives._
 - Hvilke tidsrum og hvilken bestillingsfrist bruger Madkastellet i dag for takeaway?
 - Skal interne gæster have en anden takeaway-pris end eksterne?
 - Udleveres takeaway fra ét salgssted pr. HUB, og i HUB1 fra hvilket?
+
+### Session 2026-12-08
+
+- Constitutionens versionsforslag 2.1.0 tilføjer multiplatformkrav og præciserer Nets/Nexi-
+  testkort, FakePaymentGateway og adskillelse mellem testbetaling og simulation. Denne spec
+  bevarer FR-001–FR-032 og SC-001–SC-008 og tilføjer FR-033–FR-036 og SC-009–SC-015.
+- Takeaway genbruger fase 1's login, gateway og platformforløb. PWA-demo og køkkenets tablet-
+  oversigt er omfattet; appbutikspublicering og betaling med rigtige penge er uden for scope.
 
 ---
 
@@ -476,3 +572,4 @@ Madkastellet, før planen skrives._
 | Ingen data om, hvad der ikke bliver hentet | GAP G4 | US3, FR-021 |
 | Køb skal kunne fordeles på medarbejdere og gæster | PF | FR-008, FR-026 |
 | Takeaway må ikke få sin egen betalingsløsning | AFG, C8 | FR-001, FR-002, FR-032 |
+| Sikker betaling og takeaway på tværs af web og mobil | C2, C7, C12 | US1, FR-002, FR-009–FR-014, FR-030–FR-036, SC-009–SC-015 |

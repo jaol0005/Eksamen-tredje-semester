@@ -7,11 +7,12 @@ Denne guide viser, at takeaway virker fra ende til anden. Den beskriver ikke kod
 ## Forudsætninger
 
 - Docker og Docker Compose.
-- `.env` oprettet ud fra `.env.example` med Nets' test-nøgler (`NETS_SECRET_KEY`,
-  `NETS_CHECKOUT_KEY`), `NETS_WEBHOOK_AUTH` og `PAYMENT_GATEWAY=nets` (eller `fake` uden
-  internet).
-- En adresse, som både iPhone og Nets kan nå, hvis webhooks skal testes mod Nets (ellers bruges
-  `/verify` ved tilbagevenden, som også er nok til C2).
+- `.env` oprettet ud fra `.env.example`; vælg `PAYMENT_GATEWAY=nets_test` eller `fake`. Nets
+  testcredentials og webhook authorisation kommer kun fra virksomhedens konto og lagres lokalt.
+- HTTPS `PUBLIC_WEB_URL`, registreret return URL og webhook endpoint kræves til faktisk Nets-test.
+  Lokalt HTTP kan bruges med FakePaymentGateway. Web bruger cookie + CSRF, native SecureStore
+  bearer; begge klienter bruger samme backend.
+- Native EAS-build er kun kompatibilitetsforberedelse, ikke påkrævet for PWA-demonstrationen.
 
 ## 1. Start løsningen
 
@@ -38,17 +39,26 @@ idempotens, pris, roller, status, import).
 |---|---|---|
 | 1 | Log ind som testgæst på iPhone, vælg Takeaway, læg 2 × *Dagens varme ret* i kurven | Pris pr. ret efter gæstetype |
 | 2 | Behold det forvalgte tidspunkt, vælg Kort, tryk "Betal" | Nets' testbetalingsside åbner |
-| 3 | Betal med Nets' testkort | Ordrebekræftelse med "Testbetaling", T-nummer, retter, beløb, sted og tid. Højst 4 trin talt |
+| 3 | Betal med Nets' testkort | Først afventende status; efter backend-verificeret charge ordrestatus `paid`, betalingsstatus `confirmed` og ordrebekræftelse. Højst 4 trin talt |
 | 4 | Log ind som personale for samme HUB på en tablet | Bestillingen ses inden for 30 s; produktionslisten viser 2 × *Dagens varme ret* |
-| 5 | Gentag 1–3 og annullér på Nets' side | Ingen bekræftelse; intet nyt i køkkenet |
+| 5 | Gentag 1–3 og annullér på Nets' side | Retur er ikke bevis; efter backendverificering vises annulleret fejl, ingen bekræftelse i køkkenet |
 | 6 | Tryk "Klar" og derefter "Udleveret" på den første bestilling | Status skifter hos personale og gæst; et nyt tryk på "Udleveret" giver "Allerede udleveret" |
 | 7 | Prøv at vælge et tidspunkt efter fristen | Tidspunktet kan ikke vælges |
 
-**Trintælling (SC-001)**, talt 8/12 i webappen med testgatewayen: 3 trin, når den forvalgte tid
+**Trintælling (SC-001)**: 3 trin, når den forvalgte tid
 passer – (1) retter i kurven; menusiden viser det første ledige afhentningstidspunkt, tryk "Videre
 til betaling"; (2) Kort er forvalgt, tryk "Betal"; (3) betal på betalingssiden. Bekræftelsen åbner
 automatisk. Vil gæsten have en anden tid, trykker gæsten "Vælg en anden tid", og det giver 4 trin
-(T073).
+(T073). Forløbet er planlagt og afventer testkonto-verificering.
+
+## Fælles auth og betaling
+
+- Verificér webcookie/CSRF/logout og rollebeskyttelse efter fase 1's auth-kontrakt.
+- Takeaway bruger samme `PaymentService` og gatewayklassifikation som frokost; `paymentStatus` er
+  adskilt fra ordrestatus, og `failureReason` er `declined`, `cancelled`, `expired` eller
+  `amount_mismatch`.
+- PWA i Docker og køkkenoversigt på tablet er eksamensflowet. Native app-links/app-resume afprøves
+  kun hvis buildmiljø og verificeret HTTPS-domæne er tilgængelige.
 
 ## 4. Kontraktfejl i Swagger UI eller Insomnia
 

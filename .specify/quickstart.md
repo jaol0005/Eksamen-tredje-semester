@@ -8,10 +8,13 @@ Den beskriver ikke koden. Fase 2 har sin egen guide i [quickstart2.md](./quickst
 ## Forudsætninger
 
 - Docker og Docker Compose.
-- `.env` oprettet ud fra `.env.example` med Nets' test-nøgler (`NETS_SECRET_KEY`,
-  `NETS_CHECKOUT_KEY`), `NETS_WEBHOOK_AUTH`, `PAYMENT_GATEWAY=nets` (eller `fake` uden internet),
-  `DAILY_THEME_SECRET` og `PUBLIC_WEB_URL`.
-- Til iPhone: en adresse, telefonen og Nets kan nå, fx en HTTPS-tunnel (research-fase1.md R11).
+- `.env` oprettet ud fra `.env.example`; vælg eksplicit `PAYMENT_GATEWAY=nets_test` eller `fake`.
+  Nets credentials og webhook authorisation indsættes kun lokalt fra virksomhedens testkonto og
+  må aldrig deles eller committes. Angiv HTTPS `PUBLIC_WEB_URL` og `DAILY_THEME_SECRET`.
+- PWA/API kører på samme origin i Compose. Til Nets og fysisk telefon kræves HTTPS med identisk
+  registreret return URL; lokalt HTTP er kun til fake/offline demo.
+- Web bruger cookie + CSRF; native bruger SecureStore. Native builds og appbutikspublicering er
+  ikke en del af eksamensafprøvningen.
 - Kassesystemets eksportfiler (ti `HUB* … 2026-09/10 … .xlsx`) lagt i `data/kassedata/`.
 - Tableau Desktop til afsnit 6.
 
@@ -42,17 +45,28 @@ Forventet: alle tests består, herunder `payments-verify`, `lunch-*`, `users-gue
 | 1 | Log ind som ekstern testgæst i Safari på iPhone | Forsiden viser "Køb frokost" med standard-HUB |
 | 2 | Tryk "Køb frokost" og vælg frokost (trin 1) | Salgssted forvalgt; pris 61,90 kr. |
 | 3 | Vælg Kort og tryk "Betal" (trin 2) | Nets' testbetalingsside åbner |
-| 4 | Betal med Nets' testkort (trin 3) | Kort "Afventer bekræftelse", derefter åbner betalingsskærmen automatisk. Højst 3 trin talt |
+| 4 | Betal med Nets' testkort (trin 3) | Først "Betalingen afventer bekræftelse"; efter server-side verificeret charge vises "Betalt" og betalingsskærmen. Højst 3 trin talt |
 | 5 | Se på betalingsskærmen og rør ved den | "Testbetaling", dato, HUB og salgssted, dagens farver og symbol, ur med sekunder; ringeffekt ved berøring |
 | 6 | Luk appen, åbn den igen, gå til "Mine køb" | Dagens køb har "Vis betalingsskærm" |
-| 7 | Gentag 2–4 og annullér på Nets' side | Ingen betalingsskærm; dansk besked med næste skridt |
-| 8 | Gentag 2–4 med Nets' afviste testkort | Ingen betalingsskærm; "Betalingen blev afvist …" |
+| 7 | Gentag 2–4 og annullér på Nets' side | Retur alene ændrer ikke betaling; backend verificerer, hvorefter "Betalingen blev annulleret" vises |
+| 8 | Gentag 2–4 med Nets' afviste testkort | Ingen betalingsskærm; `failed/declined` vises som "Betalingen blev afvist" |
 | 9 | Vis skærmen for en "kok" uden at de trykker på noget | Intet trin for køkkenet (SC-004) |
 
-**Trintælling (SC-001)**, talt 8/12 i webappen med testgatewayen: fra forsiden er der 3 trin –
+**Trintælling (SC-001)**: fra forsiden er der 3 trin –
 (1) "Køb frokost" → salgssted og frokost er forvalgt, tryk "Fortsæt til betaling"; (2) Kort er
 forvalgt, tryk "Betal"; (3) betal på betalingssiden. Derefter åbner betalingsskærmen automatisk.
-I alt 3 tryk i appen plus betalingssiden. Skal bekræftes på iPhone mod Nets (T064).
+I alt 3 tryk i appen plus betalingssiden. Dette planlagte forløb er endnu ikke verificeret mod
+virksomhedens Nets-konto.
+
+## Login/session og gatewayadskillelse
+
+- Web: login sætter `__Host-madkastellet_session` med HttpOnly/Secure/SameSite=Lax; JavaScript må
+  ikke læse JWT. Hent CSRF-token og afprøv beskyttet mutation og logout/revokering.
+- Native (når buildmiljø tillader): bearer-token lagres i SecureStore, slettes ved logout, og
+  udløbet token kræver login. Samme backendroller giver 401/403 på alle platforme.
+- `PAYMENT_GATEWAY=fake` viser `paymentGateway=fake`; Nets-testkort viser `paymentGateway=nets_test`.
+  De to forløb må aldrig blandes. Testkorteksempler står i research-fase1.md; credentials og
+  kortdata må ikke indgå i logs eller dokumentation.
 
 ## 4. Gæstetype og pris (US3, SC-008)
 

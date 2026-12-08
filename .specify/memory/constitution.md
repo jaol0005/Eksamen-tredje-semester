@@ -1,7 +1,18 @@
 <!--
-Versionsforslag 1.0.0 → 2.0.0. Kravet om automatisk QR-kontrol udgår af prototypen.
-Nets testmiljø, digital betalingsbekræftelse og browserdemo erstatter de tidligere demokrav.
-Ændringen afventer gruppens godkendelse.
+Sync Impact Report
+Version: 2.0.0 → 2.1.0 (lokalt godkendt som arbejdsgrundlag for den selvstændige
+implementering på jazmin-implementation; ikke godkendt på vegne af gruppen)
+Modified: Princip 2 (Betalingsstatus bekræftes af Nets → Betaling verificeres af
+betalingsgatewayen; Nets/Nexi og FakePaymentGateway); princip 7
+(betalingssikkerhed, testbetalinger og API-nøgler); princip 11 (test- og dokumentationskrav).
+Added: Princip 12, Multiplatform og fremtidig distribution.
+Renumbered: AI og ejerskab flyttes fra princip 12 til princip 13.
+Removed: Ingen principper eller afsnit.
+Scope: Denne godkendelse gælder kun den selvstændige implementering på jazmin-implementation.
+Gruppens godkendelse følger fortsat governance-reglen nedenfor og er ikke hævdet her.
+Follow-up completed 2026-12-08: Spec, Plan, Tasks, kontrakter, datamodeller, research og
+quickstarts er afstemt mod princip 12/13 og betalingsgateways. Implementering og eksterne
+Nets/native-verifikationer er fortsat ikke gennemført.
 -->
 
 # Madkastellet Kantineplatform Constitution
@@ -12,9 +23,9 @@ tre HUB-kantiner i Ørestad. Den gælder for al spec, plan, kode, test og dokume
 
 Constitution beskriver ikke skærme, funktioner eller arkitektur i detaljer:
 
-- Skærme og detaljerede funktioner beskrives i spec med `/speckit.specify`.
+- Skærme og detaljerede funktioner beskrives i spec med `$speckit-specify`.
 - Den detaljerede arkitektur, datamodellen og begrundelserne for valgene beskrives i planen med
-  `/speckit.plan`.
+  `$speckit-plan`.
 
 Projektets kontekst, problemformulering og afgrænsning står efter principperne.
 
@@ -46,22 +57,31 @@ omfanget nede frem mod afleveringen.
 problemformuleringen eller en bestemt pain i brugerrejsen. Ved review af spec tjekker vi, at ingen
 funktion mangler en henvisning. En funktion uden en dokumenteret kilde fjernes fra spec.
 
-### 2. Betalingsstatus bekræftes af Nets
+### 2. Betaling verificeres af betalingsgatewayen
 
-- Backenden SKAL verificere betalingens status hos Nets og knytte bekræftelsen til den
-  rigtige transaktion, før appen viser frokosten som betalt eller sender en betalt
-  takeaway-bestilling til køkkenet.
+- Backenden SKAL verificere betalingens status hos den valgte betalingsgateway og knytte
+  bekræftelsen til den rigtige transaktion, før appen viser frokosten som betalt eller sender en
+  betalt takeaway-bestilling til køkkenet. Den reelle integration bruger Nets/Nexi testmiljø;
+  automatiske tests og offline demo kan bruge FakePaymentGateway.
+- Appen SKAL understøtte en reel integration med Nets/Nexi testmiljø. Betaling med testkort
+  gennem Nets SKAL afprøves og dokumenteres.
+- FakePaymentGateway SKAL kunne bruges til automatiske tests og offline demonstration. Den
+  simulerede betaling SKAL være tydeligt adskilt fra en betaling gennem Nets testmiljø.
 - En afvist, afventende eller annulleret betaling MÅ IKKE vise en bekræftelse eller
   blive sendt til køkkenet som betalt.
 - Gentagne bekræftelser af samme betaling SKAL føre til én gemt betalingsbekræftelse
   og højst én takeaway-bestilling.
 
-**Begrundelse:** Den digitale betalingsbekræftelse skal vise den status, backenden har
-verificeret hos Nets. Genforsøg og gentagne bekræftelser er en del af et betalingsflow.
+**Begrundelse:** Den digitale betalingsbekræftelse skal vise en status, backenden har
+verificeret hos Nets. En særskilt fake-gateway gør automatiske tests og offline demo mulig,
+uden at en simuleret betaling kan forveksles med en Nets-testbetaling. Genforsøg og gentagne
+bekræftelser er en del af et betalingsflow.
 
-**Sådan tjekker vi det:** Vi gennemfører en testbetaling i Nets testmiljø og viser,
-at appen først bekræfter betalingen efter backendens verificering. Automatiske tests
-dækker afvisning, annullering, afventende status og gentagne bekræftelser.
+**Sådan tjekker vi det:** Vi gennemfører og dokumenterer en testkortbetaling i Nets/Nexi
+testmiljø og viser, at appen først bekræfter betalingen efter backendens verificering.
+Automatiske tests dækker afvisning, annullering, afventende status og gentagne bekræftelser.
+Separate automatiske tests og en offline demonstration bruger FakePaymentGateway og viser,
+at deres simulerede status tydeligt kan skelnes fra Nets-testbetalinger.
 
 ### 3. Digital betalingsbekræftelse ved frokost
 
@@ -168,12 +188,16 @@ Kilde = App og Testbetaling = Ja.
 - Manglende eller ugyldigt login SKAL give 401, og en forkert rolle SKAL give 403.
 - Alt input SKAL valideres på serveren.
 - Secrets MÅ IKKE ligge i git. Repoet har kun en `.env.example`.
+- Nets/Nexi API-nøgler SKAL opbevares sikkert i miljøkonfiguration og MÅ IKKE indgå i kildekode,
+  git eller logs.
 - Logs MÅ IKKE indeholde adgangskoder, tokens eller andre følsomme oplysninger.
-- Alle betalinger SKAL gennemføres i Nets testmiljø og vises tydeligt som
-  "Testbetaling". Der MÅ IKKE bruges rigtige penge.
+- Betaling med testkort gennem Nets/Nexi testmiljø SKAL vises tydeligt som "Testbetaling".
+  FakePaymentGateway-betalinger SKAL vises tydeligt som simulerede og MÅ IKKE kunne forveksles
+  med Nets-testbetalinger. Der MÅ IKKE bruges rigtige penge under eksamensprojektet.
 - Vores egen server MÅ IKKE håndtere kortdata, kun tokens og betalingsstatus fra gatewayen.
-- Planen SKAL angive for kort, Apple Pay og MobilePay, hvad der testes i Nets testmiljø,
-  hvad der eventuelt simuleres, og hvad der er udskudt.
+- Arkitekturen SKAL kunne understøtte senere aktivering af Apple Pay og MobilePay, når
+  betalingsudbyderen understøtter dem, og virksomhedens aftaler tillader det. Planen SKAL angive,
+  hvad der testes i Nets testmiljø, hvad der eventuelt simuleres, og hvad der er udskudt.
 
 **Begrundelse:** Prisforskellen mellem interne og eksterne gæster bliver et nyt sted at snyde,
 hvis gæsten selv kan vælge sin gæstetype, eller hvis en mailadresse kan bruges uden at være
@@ -183,10 +207,10 @@ Nets. Testmiljøet gør det muligt at demonstrere betalingen med testdata.
 **Sådan tjekker vi det:** Automatiske tests viser 401 og 403 for de beskyttede endpoints, at en
 gæst, der ikke er bekræftet som intern, får den eksterne pris, og at en gæst hverken kan ændre
 sin gæstetype eller prisen. Før aflevering tjekker vi, at `.env` står i `.gitignore`, og at
-git-historikken ikke indeholder secrets. Vi gennemgår logs fra et testforløb for adgangskoder,
-tokens og andre følsomme oplysninger. Alle betalinger fra appen har Testbetaling = Ja, og
-brugerfladen viser "Testbetaling". Planen har en oversigt over, hvad der testes i testmiljøet, og
-hvad der simuleres for kort, Apple Pay og MobilePay.
+git-historikken ikke indeholder secrets eller API-nøgler. Vi gennemgår logs fra et testforløb for
+adgangskoder, tokens, API-nøgler og andre følsomme oplysninger. Brugerfladen og registreringerne
+skelner mellem Nets-testbetalinger og simulerede betalinger. Planen dokumenterer testkort,
+FakePaymentGateway samt status for kort, Apple Pay og MobilePay.
 
 ### 8. Lagdelt arkitektur med en dokumenteret kontrakt
 
@@ -281,11 +305,15 @@ gennemfører demoforløbet fra README på det netværk og de enheder, der bruges
   - afventende, afviste og annullerede betalinger
   - manglende svar fra betalingsgatewayen
   - gentagne og samtidige bekræftelser, der gemmer én betalingsbekræftelse og højst én betalt takeaway-bestilling
+  - testkortbetaling gennem Nets/Nexi testmiljø samt tydelig adskillelse fra FakePaymentGateway
+    i automatiske tests og offline demonstration
   - intern og ekstern pris samt forsøg på at sende en anden pris eller gæstetype fra klienten
   - 401 og 403 og de øvrige fejlkoder i API'et
   - import og tydelig adskillelse mellem historiske data og appens testdata
 - En belastningstest SKAL vise, at API'ets krav i princip 4 er opfyldt.
 - Gruppen SKAL gennemføre et demo-flow mod Nets testmiljø og dokumentere resultatet.
+- Dokumentationen SKAL vise testkortforløbet gennem Nets/Nexi og de separate forløb med
+  FakePaymentGateway; betalinger med rigtige penge MÅ IKKE forekomme.
 - Testene SKAL bestå, før der merges til main.
 
 **Begrundelse:** Testene dokumenterer de vigtigste betalingsregler under normale forhold
@@ -295,7 +323,34 @@ og ved fejl. Demoforløbet afprøver integrationen med Nets testmiljø.
 ved hver pull request til main, manuelt eller i CI, og resultatet fremgår af pull requesten.
 Rapporten fra k6 viser belastningen og svartiden (p95).
 
-### 12. AI og ejerskab
+### 12. Multiplatform og fremtidig distribution
+
+- Frontenden SKAL udvikles med React Native og Expo i en fælles kodebase til web, iOS og Android.
+- Webversionen SKAL fungere som PWA og kunne startes med Docker Compose til eksamen og
+  demonstration hos virksomheden.
+- Arkitekturen SKAL være forberedt til senere distribution gennem Apple App Store og Google Play.
+- Platformsspecifik funktionalitet SKAL holdes adskilt fra fælles forretningslogik.
+- API-adresser og miljøkonfiguration SKAL kunne konfigureres til de forskellige platforme.
+- Autentificeringstokens SKAL håndteres sikkert på hver platform.
+- Betalingsintegrationen SKAL understøtte sikker tilbagevenden til appen efter betaling på web,
+  iOS og Android.
+- Offentliggørelse i appbutikkerne og betaling med rigtige penge ligger uden for
+  eksamensprojektets scope.
+
+**Begrundelse:** En fælles kodebase understøtter webdemoen og giver mulighed for senere
+mobilapps uden at binde fælles forretningsregler til én platform. Tydelige platformgrænser,
+konfigurerbare API-adresser, sikker tokenhåndtering og en sikker tilbagevenden efter betaling
+er nødvendige for at holde betalingsflowet sammenhængende på web, iOS og Android. Appbutikker
+og betaling med rigtige penge er ikke nødvendige for at demonstrere eksamensprojektet.
+
+**Sådan tjekker vi det:** Planen beskriver, hvordan fælles og platformsspecifik funktionalitet
+adskilles, hvordan platformenes API- og miljøkonfiguration håndteres, og hvordan tokens beskyttes.
+Vi afprøver PWA'en i Docker Compose og demonstrerer betalingsflowets sikre tilbagevenden på web,
+iOS og Android med testbetalinger. En arkitekturgennemgang viser, at senere appbutiksdistribution
+kan tilføjes uden at flytte fælles forretningslogik til platformspecifik kode. Projektets scope
+og demo indeholder hverken offentliggørelse i appbutikker eller betaling med rigtige penge.
+
+### 13. AI og ejerskab
 
 - De vigtigste prompts SKAL gemmes løbende i `docs/prompts/` med dato, formål, resultat og det,
   vi selv har ændret.
@@ -383,8 +438,11 @@ Hvis rammerne skal ændres, kræver det en ændring af constitution.
 
 - Constitution går forud for alle andre beslutninger i projektet. Hvis spec, plan, tasks eller
   kode strider mod den, gælder constitution, indtil den er ændret.
-- Ændringer af constitution SKAL laves med en pull request, som mindst ét andet gruppemedlem
-  SKAL godkende. Pull requesten beskriver ændringen, begrundelsen og det nye versionsnummer.
+- Ændringer, der foreslås til gruppens fælles constitution, SKAL laves med en pull request, som
+  mindst ét andet gruppemedlem SKAL godkende. Pull requesten beskriver ændringen, begrundelsen og
+  det nye versionsnummer. For den selvstændige implementering på `jazmin-implementation` gælder
+  projektets ejers lokale godkendelse kun som arbejdsgrundlag for denne branch og udgør ikke en
+  gruppegodkendelse eller en ændring af gruppens fælles vedtagne version.
 - Versionsnummeret følger semantisk versionering:
   - **MAJOR:** Et princip eller en ramme fjernes eller defineres om, så tidligere beslutninger
     ikke længere overholder constitution.
@@ -395,4 +453,15 @@ Hvis rammerne skal ændres, kræver det en ændring af constitution.
   constitution, før den gennemføres.
 - Ved review af en pull request tjekker vi, at ændringen overholder constitution.
 
-**Versionsforslag**: 2.0.0 | **Senest vedtagne version**: 1.0.0 (2026-12-04) | **Forslag opdateret**: 2026-12-06
+**Arbejdsgrundlag for jazmin-implementation**: 2.1.0, lokalt godkendt af projektets ejer
+2026-12-08 til den selvstændige implementering. Denne lokale godkendelse gælder ikke gruppen
+eller gruppens fælles repository.
+
+**Gruppens senest vedtagne version**: 1.0.0 (2026-12-04) | **Versionsforslag opdateret**: 2026-12-08
+
+### Lokal godkendelseshistorik
+
+- **2026-12-08 – Selvstændig implementering på `jazmin-implementation`:** Projektets ejer
+  godkendte lokalt version 2.1.0 som arbejdsgrundlag. Godkendelsen omfatter princip 12 om
+  multiplatform og de beskrevne præciseringer af betaling, sikkerhed og test. Den er ikke en
+  gruppedækkende godkendelse og ændrer ikke gruppens senest vedtagne version 1.0.0.

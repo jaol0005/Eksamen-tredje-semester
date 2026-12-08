@@ -2,10 +2,17 @@
 
 **Feature Branch**: `001-frokostbetaling`
 **Created**: 2026-12-04
-**Updated**: 2026-12-07 (tilpasset constitution 2.0.0; rettet efter analyze af plan og tasks)
+**Updated**: 2026-12-08 (afstemt med Constitution 2.1.0, lokalt godkendt som arbejdsgrundlag)
 **Status**: Draft
-**Constitution**: v2.0.0 (versionsforslag, afventer gruppens godkendelse; senest vedtagne version er 1.0.0)
-**Input**: User description: "Fase 1: Gæsten opretter en profil, vælger en standard-HUB og betaler direkte for sit måltid med kort, Apple Pay eller MobilePay via Nets testmiljø. Appen har ingen saldo eller wallet. Efter den bekræftede betaling viser appen en digital betalingsskærm, som gæsten kan vise ved buffeten. Admin vedligeholder kun stamdata og bekræfter gæstetyper. Data skal kunne bruges i Tableau og sammenlignes med de historiske kassedata."
+**Constitution**: v2.1.0 (lokalt godkendt som arbejdsgrundlag for den selvstændige implementering på `jazmin-implementation`; ikke en gruppe-godkendelse. Gruppens senest vedtagne version er 1.0.0.)
+**Input**: Oprindelig featurebeskrivelse ajourført 2026-12-08: Gæsten opretter en profil,
+vælger en standard-HUB og betaler direkte for sit måltid. Fase 1 understøtter testkort i
+Nets/Nexi testmiljø og en tydeligt adskilt FakePaymentGateway til tests/offline demo. Apple Pay
+og MobilePay er mulige senere metoder, når udbyder og aftaler tillader det. Appen har ingen saldo
+eller wallet. Efter backendens verificering viser appen et digitalt betalingsbevis. Admin
+vedligeholder stamdata og bekræfter gæstetyper. Data kan bruges i Tableau og sammenlignes med
+historiske kassedata. Webversionen fungerer som PWA, og arkitekturen er forberedt til native iOS
+og Android uden offentliggørelse i appbutikkerne.
 
 ---
 
@@ -22,7 +29,7 @@ dokumenteret problem.
 | **BPMN** | BPMN as-is "Betaling i kantinen", version 2 (`bpmn/bpmn-asis-betaling.png`). Waste-trin: *Modtag betaling* (nødvendig waste), *Udskriv papirbillet*, *Kontrollér billetboks ved stikprøve*, *Henvis gæst til kassen*, *Afstem kassesalg mod optankninger manuelt* |
 | **GAP G1–G6** | Gap-analyse "Betalingskontrol i Madkastellet": G1 intet fast kontrolpunkt, G2 kokke kontrollerer manuelt, G3 intet digitalt betalingsbevis, G4 ingen data om bortfald, G5 gæsteflow i spidsen, G6 ingen samlet styring på tværs af HUB'er |
 | **KD** | Madkastellets kassedata sep–okt 2026 og `Prisoversigt.xlsx` |
-| **C1–C12** | Principperne i constitution v2.0.0 |
+| **C1–C13** | Principperne i Constitution 2.1.0, lokalt godkendt for den selvstændige implementering |
 
 Tal fra interviewet er **Madkastellets estimater** (C5).
 
@@ -49,24 +56,27 @@ prototypen (constitution "Afgrænsning"). Det betyder:
 ## User Scenarios & Testing *(mandatory)*
 
 > MVP for fase 1 er User Story 1 + 2 tilsammen: en betaling, der først bekræftes, når backenden
-> har verificeret den hos Nets, og en betalingsskærm, gæsten kan vise ved buffeten. Hver historie
+> har verificeret den hos betalingsgatewayen, og en betalingsskærm, gæsten kan vise ved buffeten. Hver historie
 > kan stadig testes for sig.
 
-### User Story 1 – Gæsten betaler for sin frokost via Nets (Priority: P1)
+### User Story 1 – Gæsten betaler for sin frokost via betalingsgatewayen (Priority: P1)
 
-En gæst åbner appen, vælger frokost på sit salgssted og betaler med kort, Apple Pay eller
-MobilePay i Nets testmiljø. Appen viser først frokosten som betalt, når backenden har verificeret
-betalingen hos Nets. Der er ingen saldo at tanke op.
+En gæst åbner appen på web/PWA eller en forberedt mobilapp, vælger frokost på sit salgssted og
+betaler med testkort i Nets/Nexi testmiljø. Appen viser først frokosten som betalt, når backenden
+har verificeret betalingen hos Nets. FakePaymentGateway kan bruges til tests og offline demo som
+en tydeligt markeret simulering. Apple Pay og MobilePay er mulige senere metoder, hvis udbyderen
+og virksomhedens aftaler tillader det. Der er ingen saldo at tanke op.
 
 **Kilder:** PF ("nemt for gæsterne at betale"), INT (ubetalt, fordi det er nemt at lade være),
-BPMN (*Modtag betaling*), GAP G3, G5, C2, C4, C7.
+BPMN (*Modtag betaling*), GAP G3, G5, C2, C4, C7, C12.
 
 **Why this priority**: Uden en verificeret digital betaling er der ikke noget at vise ved
 buffeten. Betalingen er grundlaget for resten af fase 1.
 
-**Independent Test**: Log ind som testgæst, betal en frokost i Nets testmiljø og se, at appen
-først viser betalingen som bekræftet efter backendens verificering; afvis og annullér en betaling
-og se, at der ikke vises en bekræftelse.
+**Independent Test**: Log ind som testgæst, gennemfør og dokumentér en testkortbetaling i
+Nets/Nexi testmiljø, og se at appen først viser betalingen som bekræftet efter backendens
+verificering. Afprøv også afvisning, annullering, afventende status og FakePaymentGateway i
+offline tilstand; kontrollér at en simulering ikke forveksles med en Nets-testbetaling.
 
 **Acceptance Scenarios**:
 
@@ -84,31 +94,40 @@ og se, at der ikke vises en bekræftelse.
 5. **Given** Nets svarer ikke inden for timeouten, **When** gæsten venter, **Then** står
    betalingen som afventende, der vises ingen bekræftelse, og gæsten trækkes ikke to gange, hvis
    gæsten prøver igen.
+6. **Given** gæsten gennemfører en testkortbetaling i Nets/Nexi testmiljø, **When** Nets godkender
+   betalingen og backenden verificerer den, **Then** vises betalingen som "Testbetaling".
+7. **Given** gæsten bruger FakePaymentGateway i offline demo, **When** simuleringen godkendes,
+   **Then** vises betalingen som "Simuleret betaling" og registreres ikke som en Nets-betaling.
+8. **Given** betalingen er afventende, afvist eller annulleret, **When** gæsten vender tilbage til
+   appen, **Then** vises ingen betalingsbekræftelse, og status svarer til backendens verificerede
+   status.
 
 ---
 
 ### User Story 2 – Gæsten viser sin betalingsskærm ved buffeten (Priority: P1)
 
-Efter en bekræftet betaling åbner gæsten en tydelig, interaktiv betalingsskærm på mobilen og
-viser den ved buffeten. Skærmen viser "Testbetaling", dato, salgssted og dagens visuelle udtryk.
+Efter en bekræftet betaling åbner gæsten en tydelig, interaktiv betalingsskærm på web/PWA eller
+mobilappen og viser den ved buffeten. Skærmen viser betalingens korrekte status ("Testbetaling"
+eller "Simuleret betaling"), dato, salgssted og dagens visuelle udtryk.
 Kokkene har intet obligatorisk trin; de kan se skærmen, men skal ikke godkende noget.
 
 **Kilder:** PF ("svært at lade være", "uden ekstra personale"), INT (ingen fast kontrol,
 stikprøver, kokketid er for dyr), BPMN (*Udskriv papirbillet*, *Kontrollér billetboks ved
-stikprøve*), GAP G2, G3, C3, C4.
+stikprøve*), GAP G2, G3, C3, C4, C12.
 
 **Why this priority**: Betalingsskærmen er det synlige bevis, der erstatter papirbilletten, og
 det, gruppen demonstrerer på en iPhone.
 
-**Independent Test**: Efter en godkendt testbetaling åbnes betalingsskærmen på en iPhone; dato,
-salgssted, "Testbetaling" og dagens visuelle udtryk tjekkes. Den næste dag (eller med en
-testdato) tjekkes, at udtrykket er et andet.
+**Independent Test**: Efter en godkendt Nets-testbetaling åbnes betalingsskærmen på web/PWA; dato,
+salgssted, "Testbetaling" og dagens visuelle udtryk tjekkes. FakePaymentGateway-visningen
+kontrolleres separat for mærket "Simuleret betaling". Den næste dag (eller med en testdato)
+tjekkes, at udtrykket er et andet.
 
 **Acceptance Scenarios**:
 
 1. **Given** en gæst med en bekræftet betaling fra i dag, **When** gæsten åbner betalingsskærmen,
-   **Then** viser den "Testbetaling", dato, salgssted og dagens visuelle udtryk tydeligt og på
-   afstand.
+   **Then** viser den korrekt betalingstype ("Testbetaling" eller "Simuleret betaling"), dato,
+   salgssted og dagens visuelle udtryk tydeligt og på afstand.
 2. **Given** betalingsskærmen er åben, **When** gæsten rører ved den, **Then** reagerer den
    synligt (den er interaktiv), så den kan skelnes fra et stillestående skærmbillede.
 3. **Given** to forskellige dage, **When** betalingsskærmen åbnes, **Then** er det visuelle
@@ -150,6 +169,9 @@ det ikke ændrer prisen.
    købet, **Then** afvises det med 400, og prisen følger altid den bekræftede gæstetype.
 5. **Given** en gæst skifter standard-HUB, **When** gæsten køber næste gang, **Then** er den nye
    HUB forvalgt, og gæsten kan vælge salgssted inden for HUB'en.
+6. **Given** en gæst logger ind eller ud på en understøttet platform, **When** sessionen afsluttes
+   eller udløber, **Then** kræver adgang til beskyttede funktioner gyldig autentificering, og
+   følsomme loginoplysninger eller tokens vises ikke i brugerfladen eller betalingsreturadressen.
 
 ---
 
@@ -215,6 +237,41 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 
 ---
 
+### User Story 6 – Gæsten bruger frokostbetaling på understøttede platforme (Priority: P1)
+
+Gæsten skal kunne bruge frokostbetaling i webversionen som PWA, der kan åbnes uden appbutik.
+De samme centrale betalings- og loginforløb skal være forberedt til native iOS- og Android-apps.
+Efter betaling vender gæsten sikkert tilbage til den platform, betalingen blev startet fra; kun
+en verificeret betaling giver betalingsbekræftelse.
+
+**Kilder:** PF (nemt digitalt gæsteflow), C2 (verificeret betaling), C7 (sikkerhed) og C12.
+
+**Why this priority**: Web/PWA er eksamens- og virksomhedsdemoen, mens platformskravene gør det
+muligt at fortsætte med native apps senere uden at ændre fælles forretningsregler.
+
+**Independent Test**: Start fra web/PWA, gennemfør Nets-testkortflowet, vend tilbage og verificér
+at kun backendens status giver bekræftelse. Kør de samme retur- og loginchecks på iOS og Android
+test builds uden at offentliggøre dem i appbutikkerne.
+
+**Acceptance Scenarios**:
+
+1. **Given** gæsten åbner den installerede webversion direkte i en browser, **When** gæsten logger
+   ind og betaler, **Then** betalingsflowet virker som PWA uden installation fra en appbutik.
+2. **Given** gæsten gennemfører en testbetaling fra web, iOS eller Android, **When** Nets vender
+   gæsten tilbage, **Then** vender gæsten tilbage til den påbegyndte appoplevelse, og
+   betalingsbekræftelse vises kun efter backendens verificering.
+3. **Given** Nets afviser eller annullerer betalingen, eller status stadig afventer, **When**
+   gæsten vender tilbage på en af platformene, **Then** vises ingen betalingsbekræftelse, og
+   gæsten ser den korrekte status.
+4. **Given** en gæst logger ud eller sessionen udløber på web, iOS eller Android, **When** gæsten
+   åbner en beskyttet funktion, **Then** kræves gyldig autentificering, og loginoplysninger eller
+   tokens fremgår ikke af brugerfladen eller betalingsreturadressen.
+5. **Given** PWA-demoen afvikles med Docker Compose, **When** demoen startes efter README,
+   **Then** kan gæsten gennemføre betaling og betalingsretur i browseren uden at installere en
+   mobilapp.
+
+---
+
 ### Edge Cases
 
 - **Gentagen bekræftelse fra Nets**: giver præcis én gemt betalingsbekræftelse (C2).
@@ -223,6 +280,16 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - **Nets eller databasen svarer ikke**: betalingen står som "afventer", der vises ingen
   bekræftelse, og der opstår ingen ugyldig betaling. Gæsten trækkes ikke to gange, hvis gæsten
   prøver igen (C2, C10).
+- **Gæsten vender tilbage efter betaling, men gatewayens status mangler eller er ugyldig**:
+  appen viser ingen bekræftelse og viser afventende status, indtil backendens verificering er
+  gennemført (C2, C12).
+- **Gæsten annullerer eller afviser betalingen i Nets-vinduet**: retur til appen afslutter ikke
+  betalingen og viser ingen betalingsbekræftelse (C2, C12).
+- **FakePaymentGateway bruges offline**: betalingen vises som simuleret og kan ikke forveksles med
+  en Nets-testkortbetaling (C2, C7, C11).
+- **En returadresse indeholder en påstået betalingsstatus eller gæsten vender tilbage efter
+  logout/session-udløb**: adressen giver ikke betalingsbekræftelse eller adgang uden gyldig
+  backendverificering og autentificering (C7, C12).
 - **Gæsten tager et skærmbillede af betalingsskærmen og deler det**: dato og dagens visuelle
   udtryk gør skærmbilleder fra tidligere dage lette at genkende, og et stillestående billede
   reagerer ikke på berøring. Et skærmbillede fra samme dag kan stadig bruges; det er en kendt
@@ -258,29 +325,36 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 
 #### Betaling
 
-- **FR-005**: Gæsten SKAL kunne betale for én frokost direkte med kort, Apple Pay eller MobilePay
-  via Nets testmiljø. Systemet MÅ IKKE have en saldo eller wallet. *Kilde: PF, INT, BPMN (Modtag
-  betaling), C2, C7.*
+- **FR-005**: Gæsten SKAL kunne betale for én frokost direkte med testkort gennem Nets/Nexi
+  testmiljø. Systemet MÅ IKKE have saldo eller wallet. Apple Pay og MobilePay er mulige senere
+  betalingsmetoder, når udbyderen og virksomhedens aftaler tillader dem. *Kilde: PF, INT, BPMN
+  (Modtag betaling), C2, C7, C12.*
 - **FR-006**: Betalingsskærmen SKAL kunne nås på **højst 3 trin** fra åbning af appen for en
-  logget ind gæst med standard-HUB: (1) vælg frokost, (2) vælg betalingsmetode og tryk "Betal",
-  (3) godkend i Nets' betalingsvindue (kort, Apple Pay eller MobilePay). Betalingsskærmen vises
-  derefter automatisk. Første gang kortdata skal tastes ind, tæller indtastningen hos Nets som en
-  del af trin 3. *Kilde: PF ("nemt at betale"), GAP G5, C4.*
-- **FR-007**: Backenden SKAL verificere betalingens status hos Nets og knytte bekræftelsen til den
-  rigtige transaktion, før appen viser frokosten som betalt. En besked fra klienten er ikke nok.
-  *Kilde: C2.*
+  logget ind gæst med standard-HUB: (1) vælg frokost, (2) vælg tilgængelig betalingsmetode og tryk
+  "Betal", (3) gennemfør godkendelsen i betalingsvinduet. Betalingsskærmen vises derefter
+  automatisk efter backendverificering. Første gang kortdata skal tastes ind, tæller indtastningen
+  hos Nets som en del af trin 3. Apple Pay og MobilePay tæller kun som tilgængelige metoder, når
+  de er aktiveret af udbyderen og virksomhedens aftaler. *Kilde: PF ("nemt at betale"), GAP G5,
+  C4, C12.*
+- **FR-007**: Backenden SKAL verificere betalingens status hos den valgte betalingsgateway og
+  knytte bekræftelsen til den rigtige transaktion, før appen viser frokosten som betalt. I den
+  reelle integration bruges Nets/Nexi testmiljø; en klientbesked er ikke tilstrækkelig. *Kilde:
+  C2.*
 - **FR-008**: En afvist, afventende eller annulleret betaling MÅ IKKE vise en bekræftelse eller
   åbne betalingsskærmen. *Kilde: C2.*
 - **FR-009**: Gentagne eller samtidige bekræftelser af samme betaling SKAL føre til præcis én gemt
   betalingsbekræftelse. *Kilde: C2, C11.*
-- **FR-010**: Alle betalinger SKAL gennemføres i Nets testmiljø og vises tydeligt som
-  "Testbetaling". Der MÅ IKKE bruges rigtige penge. Vores server MÅ IKKE håndtere kortdata, kun
-  tokens og betalingsstatus fra Nets. *Kilde: C7.*
+- **FR-010**: Nets/Nexi-testkortbetalinger SKAL vises tydeligt som "Testbetaling". Betalinger
+  gennem FakePaymentGateway SKAL vises som "Simuleret betaling" og MÅ IKKE forveksles med
+  Nets-testbetalinger. Alle betalingsforløb i eksamensprojektet SKAL være uden rigtige penge.
+  Vores server MÅ IKKE håndtere kortdata, kun nødvendige tokens og betalingsstatus fra gatewayen.
+  *Kilde: C2, C7, C11.*
 - **FR-011**: API'et SKAL have timeouts mod Nets og databasen, så et manglende svar aldrig giver en
   ugyldig betaling. Kritiske fejl SKAL logges med tidspunkt og en reference til transaktionen
   uden følsomme oplysninger. *Kilde: C7, C10.*
-- **FR-012**: Planen SKAL angive for kort, Apple Pay og MobilePay, hvad der testes i Nets
-  testmiljø, hvad der eventuelt simuleres, og hvad der er udskudt. *Kilde: C7.*
+- **FR-012**: Planen SKAL angive testkortforløbet i Nets/Nexi testmiljø, FakePaymentGateway til
+  automatiske tests og offline demo samt hvad der eventuelt simuleres eller udskydes for Apple Pay
+  og MobilePay. En simulation SKAL være mærket som simulation. *Kilde: C7, C11, C12.*
 
 #### Digital betalingsbekræftelse
 
@@ -298,8 +372,9 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - **FR-017**: Frokostflowet MÅ IKKE forudsætte scanning eller et særskilt godkendelsestrin for
   kokkene. Appen registrerer betalingens status, men ikke den fysiske udlevering. *Kilde: INT
   (kokketid er for dyr), GAP G2, C3.*
-- **FR-018**: Demoen SKAL vise, hvordan gæsten kan fremvise betalingsskærmen ved buffeten, på en
-  iPhone i browseren. *Kilde: C3, constitution "Afgrænsning" og "Teknologiske rammer".*
+- **FR-018**: Demoen SKAL vise, hvordan gæsten kan fremvise betalingsskærmen ved buffeten fra
+  webversionen som PWA i en browser på iPhone. PWA-demoen SKAL kunne startes med Docker Compose
+  uden installation fra en appbutik. *Kilde: C3, C10, C12, constitution "Afgrænsning".*
 - **FR-019**: En gæst uden smartphone eller med død telefon betaler ved den eksisterende kasse
   som i dag. Fase 1 MÅ IKKE give kokkene en ny opgave for disse gæster. *Kilde: Clarifications
   2026-12-04, PF ("uden ekstra personale"), C4.*
@@ -323,8 +398,9 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 #### Data, import og Tableau
 
 - **FR-024**: Systemet SKAL registrere betalinger med HUB, salgssted, gæstetype, betalingsmetode,
-  beløb, tidspunkt, kilde og Testbetaling i hver sit felt. Ukendte oplysninger i importerede data
-  registreres som "Ukendt". *Kilde: PF, INT, C5.*
+  betalingsgateway/-miljø, beløb, tidspunkt, kilde og Testbetaling i særskilte felter. Nets/Nexi
+  testbetalinger og simulerede betalinger SKAL kunne skelnes. Ukendte oplysninger i importerede
+  data registreres som "Ukendt". *Kilde: PF, INT, C5, C7.*
 - **FR-025**: Tidspunkter SKAL gemmes i UTC og vises i dansk tid. *Kilde: KD (tidsskifte
   25/10-2026), C5.*
 - **FR-026**: Systemet SKAL kunne importere kassesystemets eksportfiler for september og oktober
@@ -359,6 +435,25 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   gæster, der betaler i appen, erstatter betalingsskærmen trinet *Udskriv papirbillet*.
   *Kontrollér billetboks ved stikprøve* bliver frivilligt: kokkene kan se på skærmen, men skal
   ikke godkende noget. *Kilde: PF ("uden ekstra personale"), INT, BPMN, GAP G2, C3, C4.*
+- **FR-033**: Gæsten SKAL kunne bruge fase 1 gennem webversionen som PWA. Løsningen SKAL være
+  forberedt til native iOS- og Android-builds, men offentliggørelse i Apple App Store eller Google
+  Play er ikke påkrævet. *Kilde: C10, C12.*
+- **FR-034**: Login og autentificering SKAL fungere sikkert på web/PWA og være forberedt til native
+  iOS og Android. Beskyttede funktioner SKAL kræve gyldig session; logout eller udløbet session MÅ
+  IKKE give adgang, og loginoplysninger eller tokens MÅ IKKE eksponeres i brugerflade,
+  betalingsreturadresse eller logs. *Kilde: C7, C12.*
+- **FR-035**: Efter betaling SKAL gæsten kunne vende sikkert tilbage til den platform, hvor
+  betalingen blev startet. Retur fra Nets/Nexi MÅ IKKE i sig selv bekræfte betaling; kun
+  backendens verificerede status MÅ åbne betalingsskærmen. Kravet gælder web/PWA samt native iOS
+  og Android-forløb. *Kilde: C2, C12.*
+- **FR-036**: Apple Pay og MobilePay SKAL kunne tilføjes, når betalingsudbyderen understøtter og
+  aktiverer dem, og virksomhedens aftaler tillader det. Hvis de simuleres før aktivering, SKAL
+  brugerflade og registrering tydeligt vise, at betalingen er simuleret. *Kilde: C7, C12.*
+- **FR-037**: Platformenes miljøkonfiguration SKAL sikre, at gæsten bruger den tilsigtede API-
+  adresse for det valgte miljø, og at fælles betalings- og prisregler gælder ens på web, iOS og
+  Android. Konkrete konfigurationsvalg fastlægges i Plan. *Kilde: C8, C10, C12.*
+- **FR-038**: Nets/Nexi API-nøgler SKAL håndteres sikkert og MÅ IKKE eksponeres i kildekode,
+  git, klienten eller logs. Konkrete opbevaringsvalg fastlægges i Plan. *Kilde: C7, C12.*
 
 ### Key Entities *(include if feature involves data)*
 
@@ -371,8 +466,9 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - **Produkt**: fx Frokost. **Pris**: beløb i øre pr. produkt og gæstetype, med gyldighedsperiode.
 - **Betaling**: én frokost betalt af én gæst; bruger, HUB, salgssted, gæstetype, betalingsmetode,
   beløb i øre, status (afventer, bekræftet eller ikke gennemført med årsagen afvist, annulleret eller udløbet), Nets' reference, tidspunkt,
-  kilde = App, Testbetaling = Ja.
-- **Betalingsbekræftelse**: den verificerede bekræftelse fra Nets; højst én pr. betaling.
+  gateway/miljø (Nets/Nexi test eller simuleret), kilde = App, Testbetaling = Ja.
+- **Betalingsbekræftelse**: den verificerede bekræftelse fra den valgte gateway; højst én pr.
+  betaling. FakePaymentGateway-status er mærket simuleret og kan ikke forveksles med Nets-status.
 - **Historisk kassetransaktion / importkørsel**: salg fra kassesystemets eksportfiler med
   kilde = Historisk import; adskilt fra appdata.
 
@@ -387,15 +483,15 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - **SC-002**: Egne API-kald til opslag af betalingsstatus svarer på under 2 sekunder (p95) i en
   k6-belastningstest med mindst 22 transaktioner i minuttet. *Kilde: KD, C4.*
 - **SC-003**: 0 betalingsbekræftelser vises uden en betaling, som backenden har verificeret hos
-  Nets, og 0 betalinger får mere end én gemt betalingsbekræftelse i de automatiske tests
-  (afvist, annulleret, afventende, manglende svar, gentagne og samtidige bekræftelser). *Kilde:
-  C2, C11.*
+  den relevante gateway, og 0 betalinger får mere end én gemt betalingsbekræftelse i automatiske
+  tests (godkendt, afvist, annulleret, afventende, manglende svar, gentagne og samtidige
+  bekræftelser). *Kilde: C2, C11.*
 - **SC-004**: Køkkenpersonalet har intet obligatorisk kontroltrin, og ingen ny opgave er tilføjet i
   forhold til BPMN as-is. *Kilde: INT, BPMN, GAP G2, C3.*
 - **SC-005**: Betalingsskærmen er demonstreret på en iPhone efter en godkendt testbetaling i Nets
   testmiljø med dato, salgssted, "Testbetaling" og dagens visuelle udtryk. *Kilde: C3, C11.*
-- **SC-006**: 100 % af betalinger fra appen har HUB, salgssted, gæstetype, betalingsmetode, beløb,
-  tidspunkt, Kilde = App og Testbetaling = Ja. *Kilde: C5.*
+- **SC-006**: 100 % af betalinger fra appen har HUB, salgssted, gæstetype, betalingsmetode,
+  gateway/miljø, beløb, tidspunkt, Kilde = App og Testbetaling = Ja. *Kilde: C5, C7.*
 - **SC-007**: De importerede septemberdata afstemmer med kassedataene: 25.458 frokoster og
   813.675,50 kr. inkl. moms, og dashboardets visning d viser 12 kvarterer pr. HUB. *Kilde: KD, C6.*
 - **SC-008**: En gæst, der ikke er bekræftet intern, betaler i 100 % af testene den eksterne pris.
@@ -404,6 +500,22 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   forhold til en særskilt optælling af udleverede frokoster; gap-analysens forslag til mål er
   under 2 % ubetalte (mod 5–10 % i dag, Madkastellets estimat). *Kilde: GAP G1 (KPI), C6. Målet
   skal aftales med Madkastellet.*
+- **SC-010**: 100 % af de afprøvede succesfulde Nets-betalinger på web/PWA, iOS og Android vender
+  gæsten tilbage til appoplevelsen, og betalingsskærmen vises først efter backendverificering.
+  *Kilde: C2, C12.*
+- **SC-011**: I 100 % af testene håndteres godkendt, afvist, annulleret og afventende status korrekt
+  på web/PWA og i de native iOS- og Android-testforløb; afviste, annullerede og afventende
+  betalinger viser ingen betalingsbekræftelse. *Kilde: C2, C11, C12.*
+- **SC-012**: 100 % af Nets/Nexi testkortbetalinger vises som "Testbetaling", og 100 % af
+  FakePaymentGateway-betalinger vises som "Simuleret betaling"; de to typer kan ikke forveksles
+  i brugerflade eller registrering. *Kilde: C2, C7, C11.*
+- **SC-013**: PWA-demoen startes med Docker Compose og kan gennemføre login, testbetaling og sikker
+  tilbagevenden i browseren uden installation fra Apple App Store eller Google Play. *Kilde:
+  C10, C12.*
+- **SC-014**: Eksamensprojektet gennemfører 0 betalinger med rigtige penge og offentliggør 0 apps
+  i Apple App Store eller Google Play. *Kilde: C7, C12.*
+- **SC-015**: En sikkerhedsgennemgang finder 0 Nets/Nexi API-nøgler i klienten, kildekoden,
+  versionshistorikken eller logs. *Kilde: C7.*
 
 ---
 
@@ -412,8 +524,9 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - Prisen er fast pr. frokost og afhænger kun af gæstetype (intern 30,95 kr., ekstern 61,90 kr.
   inkl. moms ifølge Prisoversigt.xlsx); der vejes eller tælles ikke.
 - Én betaling dækker én frokost til den gæst, der har betalt.
-- Nets testmiljø understøtter kort; i hvilket omfang Apple Pay og MobilePay kan testes, eller skal
-  simuleres, afklares i planen (FR-012).
+- Nets/Nexi testmiljø kan bruges til testkortbetaling. Apple Pay og MobilePay er ikke forudsat
+  aktiveret; understøttelse, aftaler og mulig simulation afklares i Plan (FR-012, FR-036).
+- Native iOS- og Android-forløb kan afprøves som builds uden offentliggørelse i appbutikkerne.
 - Bekræftelse af intern gæstetype via mail kræver, at admin har registreret lejernes maildomæner
   som stamdata; ellers bekræfter admin manuelt.
 - Testdata ved opstart dækker HUB1–3, alle salgssteder, produkter med priser og testbrugere for
@@ -431,7 +544,10 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 - Live-integration med kassesystemet (kun import af eksportfiler).
 - Selvbetjeningstablet til gæster uden app (gap-analysens tiltag 7); gæster uden smartphone
   bruger den eksisterende kasse (FR-019).
-- Rigtige betalinger (kun Nets testmiljø).
+- Rigtige betalinger; kun Nets/Nexi testkort og tydeligt mærkede FakePaymentGateway-simulationer
+  er tilladt.
+- Offentliggørelse i Apple App Store og Google Play; native build-forberedelse og afprøvning er
+  fortsat omfattet.
 
 ---
 
@@ -453,6 +569,15 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   udleveringer er fjernet. De erstattes af en digital betalingsskærm (US2, FR-013–FR-018).
   Gatewayen er nu Nets testmiljø.
 
+### Session 2026-12-08
+
+- Constitutionens versionsforslag 2.1.0 tilføjer multiplatformkrav og præciserer Nets/Nexi-
+  testkort, FakePaymentGateway og adskillelse mellem testbetaling og simulation. Denne spec
+  bevarer FR-001–FR-032 og SC-001–SC-009 og tilføjer FR-033–FR-038 og SC-010–SC-015.
+- iOS og Android er omfattet som native-forberedte testforløb; offentliggørelse og rigtige
+  betalinger er fortsat uden for scope. Apple Pay og MobilePay afventer udbyderaktivering og
+  virksomhedens aftaler.
+
 ---
 
 ## Sporbarhed (kort oversigt)
@@ -467,3 +592,4 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 | Kø og travlhed i spidsen | KD, GAP G5 | FR-006, FR-020 | Ja |
 | Køb skal kunne fordeles på medarbejdere og gæster | PF, INT | US3, FR-003, FR-024 | Ja |
 | Ingen samlet styring på tværs af HUB'er | GAP G6 | US4, US5, FR-021, FR-022, FR-027 | Ja |
+| Betaling på web/PWA og native-klargjorte mobilplatforme | C12 | US6, FR-033–FR-038, SC-010–SC-015 | Ja; native offentliggørelse er udskudt |

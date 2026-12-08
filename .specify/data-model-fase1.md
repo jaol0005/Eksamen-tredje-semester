@@ -39,6 +39,22 @@ engelske. Alle beløb er `integer` i øre, alle tidspunkter `timestamptz` i UTC.
 | `expires_at` | timestamptz | +24 timer |
 | `used_at` | timestamptz NULL | Kun én gang |
 
+### `auth_sessions` (fælles web/native session-revokering)
+| Kolonne | Type | Regel |
+|---|---|---|
+| `id` | uuid PK | JWT `jti`; identifikator, ikke en hemmelighed |
+| `user_id` | FK → users | |
+| `expires_at` | timestamptz | Matcher JWT-udløb |
+| `revoked_at` | timestamptz NULL | Sættes ved logout |
+| `created_at` | timestamptz | |
+
+Hver beskyttet request validerer JWT og kontrollerer, at sessionen findes, ikke er udløbet og
+ikke er tilbagekaldt. Web modtager JWT alene i `__Host-madkastellet_session` (HttpOnly, Secure,
+SameSite=Lax, Path=/, intet Domain); native modtager bearer-token og lagrer det i SecureStore.
+Webmutationer kræver `X-CSRF-Token` bundet kryptografisk til sessionens `jti` samt valideret
+`Origin`. Tokenet til websessionen udleveres aldrig i JSON. Ingen refresh-tokenmekanisme; ved
+udløb logger brugeren ind igen. Cookie slettes og session tilbagekaldes ved logout.
+
 ## Steder, produkter og priser
 
 | Tabel | Vigtige kolonner | Noter |
@@ -64,7 +80,7 @@ engelske. Alle beløb er `integer` i øre, alle tidspunkter `timestamptz` i UTC.
 | `amount_ore` | int > 0 | Kopi af prisen ved køb |
 | `status` | text | `pending` / `confirmed` / `failed` |
 | `failure_reason` | text NULL | `declined` / `cancelled` / `expired` / `amount_mismatch` |
-| `gateway` | text | `nets` / `fake` |
+| `gateway` | text | `nets_test` / `fake`; adskiller testkortbetaling og simulation |
 | `gateway_payment_id` | text UNIQUE NULL | Nets' `paymentId`; NULL indtil oprettet hos Nets |
 | `source` | text | `app` |
 | `is_test` | bool | `true` (FR-010) |
@@ -87,12 +103,19 @@ pending ──(verify: Nets reserveret, beløb og reference stemmer → charge)�
    │
    ├──(Nets: afvist)──────────▶ failed / declined
    ├──(Nets: annulleret)──────▶ failed / cancelled
-   └──(> 15 min, job)─────────▶ failed / expired   (reservation annulleres hos Nets)
+   └──(> 15 min, Nets-annullering verificeret)─────▶ failed / expired
 ```
 
-- `confirmed` sættes kun af `PaymentService.verify()` i samme transaktion som `onConfirmed`-hooket.
-- Visningsnavne: `pending` = Afventer bekræftelse, `confirmed` = Betalt, `failed` = Ikke
-  gennemført (med årsag: Afvist / Annulleret / Udløbet).
+- `confirmed` sættes kun af `PaymentService.verify()` efter verificeret charge, beløb/reference og
+  i samme transaktion som `onConfirmed`-hooket. Jobbet sætter kun expired efter bekræftet
+  annullering; ukendt svar forbliver pending.
+- Gæstevisning: `pending` = “Betalingen afventer bekræftelse”; `confirmed` = “Betalt”;
+  `failed/declined` = “Betalingen blev afvist”; `failed/cancelled` = “Betalingen blev annulleret”;
+  `failed/expired` = “Betalingslinket er udløbet”; `failed/amount_mismatch` = neutral fejltekst
+  og kontaktvejledning. Nets-reservation forbliver lokalt `pending`; `confirmed` kræver
+  server-side statusopslag, korrekt reference og fuldt `chargedAmount` lig med forventet beløb.
+  Timeout/ukendt svar forbliver `pending`; afvist/annulleret/udløbet kræver verificeret
+  gatewaytilstand. Klientens retur ændrer aldrig status alene.
 - Betalingsskærmen kræver `status = 'confirmed'` og `service_date = dansk dato i dag`.
 
 ## Historiske kassedata

@@ -1,16 +1,17 @@
 # Implementation Plan: Fase 2 – Takeaway med forudbetaling og afhentningstidspunkt
 
-**Branch**: `002-takeaway` | **Date**: 2026-12-07 | **Spec**: [spec2.md](./spec2.md)
+**Branch**: `jazmin-implementation` | **Date**: 2026-12-08 | **Spec**: [spec2.md](./spec2.md)
 
 **Input**: Feature specification from `.specify/memory/spec2.md`
 
-**Constitution**: versionsforslag 2.0.0 (`.specify/memory/constitution.md`, afventer gruppens
-godkendelse)
+**Constitution**: 2.1.0, lokalt godkendt som arbejdsgrundlag for den selvstændige implementering på `jazmin-implementation`; dette er ikke gruppens godkendelse.
 
 ## Summary
 
-Gæsten bestiller en eller flere takeaway-retter til et afhentningstidspunkt og betaler med kort,
-Apple Pay eller MobilePay gennem den samme Nets-betalingsadapter som frokost. Backenden opretter
+Gæsten bestiller en eller flere takeaway-retter til et afhentningstidspunkt og betaler med Nets/Nexi
+testkort gennem den fælles betalingsintegration fra fase 1. Apple Pay og MobilePay er fremtidige
+muligheder betinget af udbyderens understøttelse og virksomhedens aftaler; eventuel simulation
+klassificeres særskilt. Backenden opretter
 bestillingen med en serverberegnet pris, starter betalingen hos Nets og markerer først
 bestillingen som betalt, når den selv har hentet betalingens status hos Nets og fundet det
 rigtige beløb. Betaling og bestilling opdateres i én databasetransaktion, og en unik
@@ -21,7 +22,7 @@ udleveret; et baggrundsjob sætter ikke hentede bestillinger til "Ikke afhentet"
 indgår i det samme læsbare view til Tableau som frokost, og importen af kassedata markerer de
 historiske takeaway-linjer.
 
-**Forhold til fase 1:** Fase 1-spec'en (`.specify/memory/spec.md`) følger constitution 2.0.0:
+**Forhold til fase 1:** Fase 1-spec'en (`.specify/memory/spec.md`) følger Constitution 2.1.0 som lokalt godkendt arbejdsgrundlag:
 gæsten betaler via Nets og viser en digital betalingsskærm ved buffeten. QR-scanning og
 registrering af den faktiske udlevering er en mulig senere udvidelse, som beskrives i TO-BE,
 og ligger uden for prototypen (constitution "Afgrænsning"). Hverken fase 1 eller fase 2 bygger
@@ -33,7 +34,7 @@ definere dens paths igen. Fase 2's migrationer nummereres efter fase 1's (004 og
 
 ## Technical Context
 
-**Language/Version**: JavaScript (Node.js 22 LTS) i backenden; TypeScript i Expo-frontenden
+**Language/Version**: Node.js 22 LTS og JavaScript i Express-backenden; TypeScript i React Native/Expo-frontenden
 
 **Primary Dependencies**: Express 5, `pg`, `node-pg-migrate`, `zod` (validering),
 `swagger-ui-express` + `yaml` (OpenAPI), `jsonwebtoken` + `bcrypt` (login), `pino` (logning);
@@ -41,17 +42,20 @@ Expo SDK med Expo Router og React Native Web (PWA)
 
 **Storage**: PostgreSQL 17
 
-**Testing**: Vitest + Supertest mod en test-database i Docker; betalingsgatewayen erstattes af en
-`FakePaymentGateway` (C8, C11); k6 til belastningstest; Insomnia og Swagger UI til manuel test
+**Testing**: Vitest + Supertest, API-kontrakttests og PostgreSQL-testdatabase i Docker;
+`FakePaymentGateway` til automatiske/offline tests; Nets/Nexi testkort; k6. Alle fase 2 tests er
+planlagt og endnu ikke verificeret i den nye implementering.
 
-**Target Platform**: Docker Compose på Linux/macOS; PWA i browser på iPhone, tablet og computer
+**Target Platform**: Samme Expo-kodebase til web/PWA, iOS og Android; Docker Compose-PWA er
+eksamensdemoen. Native builds og distribution er fremtidig klargøring.
 
 **Project Type**: Webapplikation (frontend + REST API + database)
 
 **Performance Goals**: Opslag af bestillinger og betalingsstatus < 2 s (p95) ved mindst
 22 transaktioner i minuttet (C4, SC-005); ny betalt bestilling synlig i køkkenet < 30 s (SC-003)
 
-**Constraints**: Ingen kortdata på egen server; kun Nets testmiljø; beløb i øre; UTC i
+**Constraints**: Ingen kortdata på egen server; ingen rigtige penge eller appbutikspublicering;
+Nets/Nexi testmiljø og særskilt `FakePaymentGateway`; beløb i øre; UTC i
 databasen og dansk tid i brugerfladen; danske tekster og engelske navne i kode
 
 **Scale/Scope**: Ca. 51 takeaway-stk. pr. dag fordelt på 3 HUB'er og ca. 23 bestillinger pr.
@@ -59,31 +63,80 @@ dag (KD-TA); 10 takeaway-varer; 3 roller
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+*Designvurdering mod Constitution 2.1.0, lokalt godkendt som arbejdsgrundlag; punkterne er planlagte og endnu ikke verificerede.*
 
 | # | Princip | Hvordan planen overholder det | Status |
 |---|---|---|---|
-| 1 | Sporbarhed | Hver task i `tasks2.md` henviser til et FR i spec, og hvert FR har en kilde. Ingen funktioner ud over spec (fx ingen kapacitetsstyring eller notifikationer). | ✅ |
-| 2 | Betalingsstatus bekræftes af Nets | `PaymentService.verify()` henter betalingen hos Nets (`GET /v1/payments/{id}`) og sammenligner beløb og reference, før en bestilling bliver `paid`. Klientens "retur fra betaling" udløser kun en verificering. `UNIQUE(gateway_payment_id)` + rækkelås giver én bekræftelse og én bestilling. Afventende, afviste og annullerede betalinger vises ikke i køkkenet. | ✅ |
-| 3 | Digital betalingsbekræftelse | Ordrebekræftelsen viser "Testbetaling", ordrenummer, dato og salgssted. Ingen scanning ved afhentning. Dagens visuelle udtryk fra fase 1 genbruges på ordrebekræftelsen. | ✅ |
-| 4 | Hurtigt og enkelt | Højst 4 trin (FR-007); første ledige tidspunkt forvalgt. Danske fejlbeskeder med næste skridt. k6-scenarie med 22+ tx/min, p95 < 2 s, beskrevet i [research.md](../research.md#r7). | ✅ |
-| 5 | Data og priser | Pris beregnes i `takeaway.service` ud fra bekræftet gæstetype; `price`/`guestType` i request afvises af zod-skemaet (`strict()`). `timestamptz` i UTC, visning med `Europe/Copenhagen`. Felterne `source` og `is_test` på hver bestilling. Read-only view til Tableau. | ✅ |
-| 6 | Tableau og før/efter | Takeaway kommer med i `reporting.v_sales` med `sales_type = 'takeaway'`. Importen afstemmer takeaway i september: 1.128 stk., 45.100 kr. (SC-007). Dashboardets fire visninger ændres ikke. | ✅ |
-| 7 | Sikkerhed og roller | Roller `guest`, `staff`, `admin`; 401/403 via fælles middleware; staff ser kun egne salgssteder (`staff_outlets`). Kun Nets' hostede betalingsside; ingen kortdata. Tabel over kort, Apple Pay og MobilePay i [research.md](../research.md#r2). | ✅ |
-| 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Seks selvstændige moduler som princip 8 kræver: `users`, `locations` (HUB'er og salgssteder), `catalog` (produkter og priser), `payments`, `takeaway` og `import`. Modulet `takeaway` har egne routes/services og bruger `payments` gennem `PaymentService`; ingen egen betalingsløsning. Kontrakt i [contracts/openapi-takeaway.yaml](./contracts/openapi-takeaway.yaml), flettes ind i `backend/openapi.yaml`. Fase 3 kan tilføjes som nye moduler. | ✅ |
-| 9 | Dataintegritet | 3NF-tabeller med PK/FK (se [data-model.md](../data-model.md)); beløb `integer` i øre; betaling + bestilling i én transaktion; versionerede migrationer. Eneste bevidste denormalisering: pris pr. linje og gæstetype kopieres til bestillingen, fordi en betalt bestilling ikke må ændres af senere prisændringer (FR-023). | ✅ |
-| 10 | Drift med én kommando | Ingen nye services; takeaway kører i `api`. Seed udvides med takeaway-retter, afhentningsopsætning og en personalekonto pr. HUB. Timeout på 10 s mod Nets og `statement_timeout` på 5 s / forbindelsestimeout på 3 s mod databasen; manglende svar fra Nets eller databasen giver `pending_payment` og en rullet-tilbage transaktion, aldrig `paid`. Fejl i betaling og bestilling logges med tidspunkt, `paymentId` og `orderId`. k6 er et engangsjob i profilen `load` og ikke en driftsservice, så kravet om healthchecks gælder `web`, `api` og `db`. | ✅ |
-| 11 | Test | Automatiske tests for verificering, afvist/annulleret/afventende, manglende svar fra Nets og fra databasen, sen bekræftelse af en udløbet bestilling, gentagne og samtidige bekræftelser (én bestilling), pris/gæstetype fra klient, 401/403 og takeaway i importen. | ✅ |
-| 12 | AI og ejerskab | Promptlog i `docs/prompts/2026-12-07-plan-tasks-fase2.md`; spec, plan og tasks opdateres sammen. | ✅ |
+| 1 | Sporbarhed | Planlagte tasks skal henvise til fase 2 FR-001–FR-036, SC-001–SC-015 og kilder; ingen funktioner uden for specifikationen. | Planlagt; ikke verificeret |
+| 2 | Betaling verificeres af gatewayen | Takeaway genbruger `PaymentService`; gateway er eksplicit `nets_test` eller `fake`. Backend matcher reference og beløb og bekræfter først efter verificeret charge; retur/webhook er kun signal. `pending`/`confirmed`/`failed` + fælles `failureReason` styrer betaling; køkkenet viser kun bekræftede ordrebetalinger. | Planlagt; ikke verificeret |
+| 3 | Digital betalingsbekræftelse | Ordrebekræftelsen viser "Testbetaling", ordrenummer, dato og salgssted. Ingen scanning ved afhentning. Dagens visuelle udtryk fra fase 1 genbruges på ordrebekræftelsen. | Planlagt; ikke verificeret |
+| 4 | Hurtigt og enkelt | Højst 4 trin (FR-007); første ledige tidspunkt forvalgt. Danske fejlbeskeder med næste skridt. k6-scenarie med 22+ tx/min, p95 < 2 s, beskrevet i [research.md](../research.md#r7). | Planlagt; ikke verificeret |
+| 5 | Data og priser | Pris beregnes i `takeaway.service` ud fra bekræftet gæstetype; `price`/`guestType` i request afvises af zod-skemaet (`strict()`). `timestamptz` i UTC, visning med `Europe/Copenhagen`. Felterne `source` og `is_test` på hver bestilling. Read-only view til Tableau. | Planlagt; ikke verificeret |
+| 6 | Tableau og før/efter | Takeaway kommer med i `reporting.v_sales` med `sales_type = 'takeaway'`. Importen afstemmer takeaway i september: 1.128 stk., 45.100 kr. (SC-007). Dashboardets fire visninger ændres ikke. | Planlagt; ikke verificeret |
+| 7 | Sikkerhed og roller | Roller `guest`, `staff`, `admin`; 401/403 via fælles middleware; staff ser kun egne salgssteder (`staff_outlets`). Kun Nets' hostede betalingsside; ingen kortdata. Tabel over kort, Apple Pay og MobilePay i [research.md](../research.md#r2). | Planlagt; ikke verificeret |
+| 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Seks selvstændige moduler som princip 8 kræver: `users`, `locations` (HUB'er og salgssteder), `catalog` (produkter og priser), `payments`, `takeaway` og `import`. Modulet `takeaway` har egne routes/services og bruger `payments` gennem `PaymentService`; ingen egen betalingsløsning. Kontrakt i [contracts/openapi-takeaway.yaml](./contracts/openapi-takeaway.yaml), flettes ind i `backend/openapi.yaml`. Fase 3 kan tilføjes som nye moduler. | Planlagt; ikke verificeret |
+| 9 | Dataintegritet | 3NF-tabeller med PK/FK (se [data-model.md](../data-model.md)); beløb `integer` i øre; betaling + bestilling i én transaktion; versionerede migrationer. Eneste bevidste denormalisering: pris pr. linje og gæstetype kopieres til bestillingen, fordi en betalt bestilling ikke må ændres af senere prisændringer (FR-023). | Planlagt; ikke verificeret |
+| 10 | Drift med én kommando | Ingen nye services; takeaway kører i `api`. Seed udvides med takeaway-retter, afhentningsopsætning og en personalekonto pr. HUB. Timeout på 10 s mod Nets og `statement_timeout` på 5 s / forbindelsestimeout på 3 s mod databasen; manglende svar fra Nets eller databasen giver `pending_payment` og en rullet-tilbage transaktion, aldrig `paid`. Fejl i betaling og bestilling logges med tidspunkt, `paymentId` og `orderId`. k6 er et engangsjob i profilen `load` og ikke en driftsservice, så kravet om healthchecks gælder `web`, `api` og `db`. | Planlagt; ikke verificeret |
+| 11 | Test | Automatiske tests for verificering, afvist/annulleret/afventende, manglende svar fra Nets og fra databasen, sen bekræftelse af en udløbet bestilling, gentagne og samtidige bekræftelser (én bestilling), pris/gæstetype fra klient, 401/403 og takeaway i importen. | Planlagt; ikke verificeret |
+| 12 | Multiplatform (princip 12) | Takeaway genbruger fælles Expo-platformslag, autentificering, API-klient og betalingsretur fra fase 1. | Planlagt; ikke verificeret |
+| 13 | AI og ejerskab | Promptlog og forklarbar kode indgår i senere udviklingsarbejde; Spec Kit-filer holdes synkroniserede. | Planlagt; ikke verificeret |
 
-**Re-check efter Phase 1 design**: Datamodellen og kontrakten ændrer ikke vurderingen. Ingen
-overtrædelser; Complexity Tracking er tom.
+**Status**: Dette er et designforslag for en selvstændig implementering fra bunden. Ingen
+arkitekturvalg, acceptkriterier eller testforløb er gennemført eller verificeret endnu. Fase 2
+forudsætter, at fase 1's fælles kerne er implementeret og godkendt først.
 
-**Re-check efter `/speckit-analyze` (2026-12-07)**: Modulerne er delt som princip 8 kræver
-(`locations` og `catalog`), og timeouts og logning mod databasen er tilføjet (princip 10).
+**Re-check efter design**: Datamodellen og kontrakten ændrer ikke vurderingen. Ingen kendte
+afvigelser; udeståender og konflikter står i afsnittet nedenfor.
 
-**Forbehold**: Constitution 2.0.0 er endnu ikke vedtaget af gruppen. Både fase 1 og fase 2 bygger
-på 2.0.0, så planen skal tjekkes igen, hvis versionsforslaget ændres, før det vedtages.
+**Forbehold**: Constitution 2.1.0 er godkendt lokalt til denne selvstændige implementering, men
+ikke på vegne af gruppen. Planens arkitekturvalg og acceptkriterier er fortsat ikke implementeret
+eller verificeret. Nets-testkonto, registrerede HTTPS-adresser og native build-miljø er eksterne
+afhængigheder og må ikke beskrives som verificerede, før konkrete testresultater foreligger.
+
+## Fase 2: genbrug af fælles kerne
+
+Takeaway er et modul i den samme Node.js/Express-backend og React Native/Expo-app. Det genbruger
+fase 1's `PaymentService`, `PaymentGateway` (`nets_test`/FakePaymentGateway), auth/session-lag
+(web HttpOnly-cookie + CSRF; native SecureStore bearer), platformspecifikke storage- og
+linking-adapters, API-klient, konfiguration, databaseforbindelse,
+fejlhåndtering, logging og `reporting`-grundlag. Takeaway må ikke oprette parallel login-, gateway-,
+API-klient- eller platformfunktionalitet. Takeaway-specifik validering/pris, bestilling, slots,
+køkkenoversigt, afhentningsstatus og rapporteringsfelter afgrænses til `takeaway`-modulet.
+
+På web bruger autentificerede læsekald den sikre HttpOnly/Secure/SameSite-sessioncookie; CSRF-
+token og valideret Origin kræves ved state-changing cookie-kald. Native bruger bearer-token fra
+OS-beskyttet SecureStore og sender ikke CSRF-token. OpenAPI angiver cookie+CSRF og bearer som
+alternative sikkerhedsformer for mutationer; læsekald har cookie eller bearer uden CSRF.
+Fælles middleware bevarer rollebaseret 401/403-adgangskontrol for gæst, personale og admin.
+
+Tilbagevenden efter ekstern checkout følger samme web/iOS/Android-mekanisme som frokost: appens
+deep link eller browserretur genoptager en ventende ordre, hvorefter backend verificerer gatewayens
+status, beløb og reference. Appen viser kun bekræftet status efter backendens resultat. Personalets
+køkkenoversigt er responsiv og skal fungere på tablet; polling/refresh ændrer ikke kravene om, at
+kun verificerede betalte ordrer vises. Tableau læser fælles rapporteringsdata med `sales_type`
+for frokost og takeaway og har kun read-only adgang.
+
+## Teststatus, sporbarhed og opfølgninger
+
+Alle tests er **planlagte og endnu ikke verificerede** for den selvstændige implementering.
+Unit/integration/API-contract tests dækker takeaway-regler, afhentningsslots, roller, fælles
+payment service og idempotens. FakePaymentGateway dækker automatiserede og offline forløb;
+separat Nets testkort dokumenteres efter fase 1's protokol. PWA/Docker og køkkenoversigt testes på
+tablet; native return-/compatibility-tests køres hvis buildmiljøet tillader det. k6 måler API'ets
+egne svartider og opdateringskravet i spec, ikke Nets' svartid som om den var vores API.
+
+Sporbarhed: Fase 2's FR-001–FR-032 og SC-001–SC-008 bevares, og FR-033–FR-036 samt SC-009–SC-015
+bindes til genbrug af fase 1's auth, platformkonfiguration, sikre betalingstilbagevenden, PWA-demo,
+test/fake-klassifikation og afgrænsning mod rigtige penge/appbutikker. Nye tasks skal henvise til
+specifikke FR/SC og til de fase 1 tasks, der leverer fælles kerne.
+
+Afklaret i dette review: fælles authtransport, paymentStatus vs ordrestatus, failureReason og gateway-
+klassifikation. Fase 2 OpenAPI og datamodel er afstemt. Resterende forhold er Nets-testkontoens
+merchantnøgle, return URL/webhookregistrering/eventvalg og aktiverede wallet-metoder; se
+[research-fase1.md](../research-fase1.md). `quickstart2.md` skal vise Docker/PWA, tablet-, HTTPS-
+og betalingsreturflow uden at påstå, at det er gennemført.
+Efter Plan-review skal `tasks2.md` planlægge takeaway-menu/slot/ordre, fælles betalingsgenbrug,
+tablet-køkkenoversigt, state transitions, Tableau/import og fase 1 afhængigheder uden dublering.
 
 ## Project Structure
 
@@ -158,19 +211,23 @@ afhentningsopsætning.
 
 1. `POST /api/takeaway/orders` validerer retter, salgssted og tidspunkt, beregner prisen og
    opretter bestilling + linjer (`pending_payment`) og en betaling (`pending`) i én transaktion.
-2. `PaymentService.start()` opretter betalingen hos Nets (`POST /v1/payments`) med beløb,
-   ordrereference og webhook-URL og returnerer adressen til Nets' betalingsside.
-3. Gæsten betaler på Nets' side (kort, Apple Pay eller MobilePay) og sendes tilbage til appen.
-4. Både tilbagevenden (`POST /api/takeaway/orders/{id}/verify`) og webhooket
+2. `PaymentService.start()` opretter betalingen via `nets_test` (`POST /v1/payments`) med beløb,
+   ordrereference og webhook-URL og returnerer Hosted Payment Page; Fake giver et tydeligt
+   simuleret forløb uden Nets-kald.
+3. Gæsten betaler med testkort på Nets' hostede side og returnerer sikkert til appen. Wallets er
+   ikke en fase 2 betalingsleverance; senere understøttelse afhænger af udbyder og aftaler.
+4. Både Universal/App Link eller webretur (`POST /api/takeaway/orders/{id}/verify`) og webhooket
    (`POST /api/payments/webhooks/nets`) kalder `PaymentService.verify(paymentId)`, som:
    - låser betalingen (`SELECT … FOR UPDATE`), returnerer straks, hvis den allerede er `confirmed`
-   - henter betalingen hos Nets og tjekker, at reference og reserveret beløb stemmer
+   - henter betalingen hos Nets og tjekker reference og reserveret beløb; dette er stadig pending
    - trækker beløbet (`POST /v1/payments/{id}/charges` med `Idempotency-Key`)
-   - sætter betalingen `confirmed` og bestillingen `paid` i samme transaktion
-5. Afvist eller annulleret → `failed`; intet svar inden for 10 s → forbliver `pending`, og
+   - henter/validerer fuldt `chargedAmount` lig med forventet beløb, hvorefter betaling `confirmed`
+     og bestilling `paid` sættes i samme transaktion
+5. Verificeret afvist/annulleret → `failed` med `declined`/`cancelled`; verificeret udløb → `expired`; intet
+   svar eller ukendt charge-result inden for 10 s → forbliver `pending`, og
    gæsten ser "Betalingen afventer bekræftelse". Fase 1's job for afventende betalinger
-   annullerer `pending` betalinger, der er ældre end 15 minutter, og kalder takeaways
-   `onPaymentFailed()`, som sætter bestillingen `failed`.
+   annullerer `pending` betalinger, der er ældre end 15 minutter; kun bekræftet annullering/udløb
+   sætter betalingen `failed/expired` og kalder `onPaymentFailed()`. Ukendt svar forbliver pending.
 6. Sen bekræftelse: Hvis `verify()` finder en reserveret eller trukket betaling hos Nets, men
    bestillingen allerede er `failed` (fx annulleret af jobbet), sætter den ikke bestillingen til
    `paid`. Den annullerer reservationen (`POST /v1/payments/{id}/cancels`) eller refunderer et
@@ -185,17 +242,7 @@ afhentningsopsætning.
 
 Ingen overtrædelser.
 
-## Afvigelser under implementeringen (2026-12-08)
+## Afvigelsesstyring
 
-Implementeringen følger planen med få afvigelser, som er beskrevet med begrundelse i
-`docs/prompts/2026-12-08-implement.md` (afsnit "Afvigelser fra plan og tasks"). De vigtigste:
-Nets-referencen er betalingens id; `payments` har også `checkout_url` og `charge_id`; udløbsjobbet
-verificerer hos Nets før annullering; en testgateway (`PAYMENT_GATEWAY=fake`) bruges til tests og
-offline demo; frontendens personale- og adminsider ligger i `app/staff/` og `app/admin/`, og
-animationerne bruger React Natives `Animated` i stedet for `react-native-reanimated`.
-
-Efter converge (2026-12-08): `reporting.v_sales` har fået kolonnerne `ordered_at_local`,
-`pickup_at_local`, `status` og `status_label` (migration `006_reporting_takeaway_details.js`), og
-det nye view `reporting.v_takeaway_lines` har én række pr. ret. Menusiden forvælger det første
-ledige afhentningstidspunkt, så gæsten kan gå direkte til betaling (3 trin), og dagens visuelle
-udtryk vises kun på ordrebekræftelsen på afhentningsdagen.
+Implementeringen er ikke startet. Eventuelle senere afvigelser skal begrundes og spores i Tasks
+og dokumentation; planens teststatus opdateres først, når der foreligger dokumenteret evidens.

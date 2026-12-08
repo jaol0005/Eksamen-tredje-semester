@@ -1,39 +1,34 @@
 # Research: Fase 2 – Takeaway
 
-**Date**: 2026-12-07 | **Plan**: [plan2.md](./memory/plan2.md)
+**Date**: 2026-12-08 | **Plan**: [plan2.md](./memory/plan2.md)
 
 Hver beslutning har formen Decision / Rationale / Alternatives considered.
 
 ## R1. Betalingsintegration: Nets Easy (Nexi Checkout) testmiljø
 
-- **Decision**: Brug Nexi Checkout (tidl. Nets Easy) Payment API v1 i testmiljøet
-  (`https://test.api.dibspayment.eu`) med hostet betalingsside. Endpoints: `POST /v1/payments`
-  (opret), `GET /v1/payments/{paymentId}` (hent status; `summary.reservedAmount`,
-  `chargedAmount`, `cancelledAmount`), `POST /v1/payments/{paymentId}/charges` (træk, med
-  `Idempotency-Key`) og `POST /v1/payments/{paymentId}/cancels`. Webhooks registreres pr.
-  betaling i `notifications.webHooks` med en `authorization`-værdi, som backenden tjekker.
-  Webhooket bruges kun som signal; status hentes altid med `GET` (C2).
-- **Rationale**: Constitution kræver Nets testmiljø bag et adapter-interface. Den hostede side
-  betyder, at vores server aldrig ser kortdata (C7). `Idempotency-Key` og vores egen unikke
-  `gateway_payment_id` dækker gentagne bekræftelser.
+- **Decision**: Fase 2 genbruger fuldt ud [fase 1's Nets-beslutning](./research-fase1.md#r1):
+  `nets_test` med Hosted Payment Page, backend-only API-secret, statusopslag og verificeret
+  charge. Takeaway har ingen separat Nets-integration.
+- **Rationale**: Fælles payment service forhindrer dobbelt implementation. Bestilling sættes kun
+  `paid` i samme transaktion som verificeret betaling; ordre- og betalingsstatus holdes adskilt.
 - **Alternatives considered**: Indlejret checkout (Checkout.js) – mere frontend-arbejde og
   sværere i en PWA på iPhone. Stole på webhook-indholdet – opfylder ikke C2's krav om
   verificering hos Nets.
-- **Kilde**: developer.nexigroup.com/nexi-checkout (Payment API v1 og "Test environment"),
-  læst 2026-12-07. Endpoints og felter SKAL tjekkes igen mod testkontoen ved første integration.
+- **Kilde/status**: Officiel dokumentation er linket i fase 1 R1; kontoafhængige endpoint-, webhook-
+  og return URL-indstillinger er endnu ikke afprøvet.
 
 ## R2. Kort, Apple Pay og MobilePay i testmiljøet (C7)
 
-| Metode | Testes i Nets testmiljø | Simuleres | Udskudt |
+| Metode | Nets testmiljø | Simulation | Senere |
 |---|---|---|---|
-| Kort | Ja, med Nets' testkort, inkl. afvist kort | `FakePaymentGateway` i automatiske tests | – |
-| MobilePay | Kun hvis gruppens testkonto har MobilePay aktiveret; tjekkes i første uge | Ellers vælges metoden i appen, og betalingen gennemføres med testkort; markeres "MobilePay (simuleret)" | Rigtig MobilePay-app-flow |
-| Apple Pay | Nej: kræver domæneverifikation og HTTPS på et rigtigt domæne | Som MobilePay: valg i appen, gennemført med testkort, markeret "(simuleret)" | Apple Pay på et verificeret domæne |
+| Kort | Hosted testkortbetaling, når konto er sat op | FakePaymentGateway til test/offline-demo | Produktion kræver aftale |
+| MobilePay | Kun hvis virksomhed/udbyder aktiverer | Kun eksplicit mærket Fake-flow | Mulig efter aktivering |
+| Apple Pay | Ikke forudsat eller leverance | Kun eksplicit mærket Fake-flow | Mulig efter aktivering |
 
-- **Decision**: Kort er den betalingsmetode, der demonstreres ægte mod Nets. De to wallets
-  testes ægte, hvis testkontoen tillader det, ellers simuleres de som beskrevet.
-- **Rationale**: Testmiljøets dokumentation nævner kort og faktura, ikke wallets. Den hostede side
-  gør, at appen ikke skal ændres, hvis wallets bliver aktiveret senere.
+- **Decision**: Nets-testkort er eneste eksterne testgatewaybetaling i scope. Wallet-metoder er
+  kun fremtidige muligheder; ingen wallet-simulation aktiveres implicit. API/database viser
+  `paymentGateway=nets_test|fake`, adskilt fra `methodSimulated`.
+- **Rationale**: Et testkort må ikke præsenteres som en rigtig walletbetaling.
 - **Alternatives considered**: Egen mock-betalingsside til alle metoder – demonstrerer ikke Nets.
 
 ## R3. Pris og gæstetype
@@ -69,8 +64,9 @@ Hver beslutning har formen Decision / Rationale / Alternatives considered.
 - **Decision**: Ordrenummer `T-` + 3 cifre, fortløbende pr. salgssted og afhentningsdag
   (`UNIQUE(outlet_id, pickup_date, daily_number)`), tildelt i transaktionen ved oprettelse.
   Et job i API-processen kører hvert 5. minut og (a) sætter `paid`/`ready`-bestillinger, hvis
-  afhentningstid for dagen er slut, til `not_collected`, (b) annullerer `pending` betalinger
-  ældre end 15 minutter hos Nets og sætter bestillingen til `failed`. Jobbet er idempotent.
+  afhentningstid for dagen er slut, til `not_collected`, (b) forsøger at annullere `pending`
+  betalinger ældre end 15 minutter. Kun verificeret annullering/udløb sætter `failed/expired` og
+  bestillingen `failed`; ukendt providerresultat forbliver pending til afstemning. Jobbet er idempotent.
 - **Rationale**: Kort nummer, der kan siges højt (FR-014). Bortfald svarer til fase 1 (FR-021).
 - **Alternatives considered**: UUID som ordrenummer – kan ikke læses højt. Separat
   cron-container – en ekstra service uden behov.

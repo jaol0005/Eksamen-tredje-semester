@@ -15,7 +15,7 @@ oprettes kun, hvis de ikke findes.
 | `outlets` *(fælles)* | `id` PK, `hub_id` FK, `name`, `active` | Kantinen, Kayīs, Madboderne, … |
 | `products` *(fælles)* | `id` PK, `kind` (`lunch`/`takeaway`), `name`, `description`, `active` | Ny kolonne `kind` i fase 2 |
 | `prices` *(fælles)* | `id` PK, `product_id` FK, `guest_type`, `amount_ore` int > 0, `valid_from`, `valid_to` NULL | Ingen overlap pr. (produkt, gæstetype) |
-| `payments` *(fælles)* | `id` PK, `user_id` FK, `outlet_id` FK, `purpose` (`lunch`/`takeaway`), `guest_type`, `method` (`card`/`apple_pay`/`mobilepay`), `method_simulated` bool, `amount_ore`, `status`, `gateway_payment_id` UNIQUE, `source` (`app`), `is_test` bool, `created_at`, `confirmed_at` | Én betaling pr. Nets-betaling |
+| `payments` *(fælles)* | `id` PK, `user_id` FK, `outlet_id` FK, `purpose` (`lunch`/`takeaway`), `guest_type`, `method` (`card`/`apple_pay`/`mobilepay`), `method_simulated` bool, `amount_ore`, `status` (`pending`/`confirmed`/`failed`), `failure_reason` (`declined`/`cancelled`/`expired`/`amount_mismatch`), `gateway` (`nets_test`/`fake`), `gateway_payment_id` UNIQUE, `source` (`app`), `is_test` bool, `created_at`, `confirmed_at` | Én betaling pr. lokal payment; statusregler i fase 1-modellen |
 | `staff_outlets` *(fælles)* | PK (`user_id`, `outlet_id`), FK begge | Hvilke salgssteder personale ser |
 
 ## Nye tabeller
@@ -90,8 +90,11 @@ pending_payment ──(Nets verificeret)──▶ paid ──(staff)──▶ re
 - `handed_out` kan kun sættes fra `paid` eller `ready`, med `UPDATE … WHERE status IN (…)`;
   0 rækker → 409 "Allerede udleveret".
 
-**Betaling** (fælles): `pending → confirmed | failed`. `confirmed` sættes kun af
-`PaymentService.verify()` i samme transaktion som bestillingens `paid`.
+**Betaling** (fælles): `pending → confirmed | failed`; `payments.failure_reason` har værdierne
+`declined`, `cancelled`, `expired` eller `amount_mismatch` som defineret i fase 1. `takeaway_orders.status`
+er ordreflow; OpenAPI returnerer separat `paymentStatus` og `failureReason`. `paid` sættes kun i
+samme transaktion, hvor backend har verificeret Nets-status, beløb og reference. Return-link alene
+er aldrig bevis på betaling.
 
 ## Valideringsregler (fra spec)
 

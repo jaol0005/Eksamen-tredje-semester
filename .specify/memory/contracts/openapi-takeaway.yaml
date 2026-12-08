@@ -13,6 +13,8 @@ info:
 servers:
   - url: /api
 security:
+  # Læsekald bruger session-cookie eller native bearer. Mutationer specificerer CSRF for web.
+  - cookieAuth: []
   - bearerAuth: []
 tags:
   - name: takeaway-guest
@@ -72,6 +74,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /takeaway/orders:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [takeaway-guest]
       summary: Opret bestilling og start betaling hos Nets (FR-004–FR-008)
       description: >
@@ -121,6 +127,10 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /takeaway/orders/{orderId}/verify:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [takeaway-guest]
       summary: Bed backenden verificere betalingen hos Nets efter tilbagevenden (FR-009–FR-011)
       description: Idempotent. Klientens kald ændrer aldrig status direkte; backenden spørger Nets.
@@ -191,6 +201,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /staff/takeaway/orders/{orderId}/ready:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [takeaway-staff]
       summary: Markér som klar til afhentning (FR-020)
       parameters: [ { $ref: '#/components/parameters/OrderId' } ]
@@ -202,6 +216,10 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
   /staff/takeaway/orders/{orderId}/handed-out:
     post:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [takeaway-staff]
       summary: Markér som udleveret; højst én gang (FR-020)
       parameters: [ { $ref: '#/components/parameters/OrderId' } ]
@@ -213,6 +231,10 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
   /admin/products/{productId}/outlets:
     put:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [takeaway-admin]
       summary: Salgssteder, der udleverer en takeaway-ret (product_outlets, FR-023)
       parameters: [ { name: productId, in: path, required: true, schema: { type: string, format: uuid } } ]
@@ -256,6 +278,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /admin/outlets/{outletId}/takeaway-settings:
     put:
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
       tags: [takeaway-admin]
       summary: Afhentningsdage, tidsrum, interval, frist og horisont (FR-024)
       parameters: [ { name: outletId, in: path, required: true, schema: { type: string, format: uuid } } ]
@@ -271,11 +297,16 @@ paths:
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    cookieAuth: { type: apiKey, in: cookie, name: __Host-madkastellet_session, description: Websession; HttpOnly; Secure; SameSite=Lax; Path=/; uden Domain. }
+    csrfToken: { type: apiKey, in: header, name: X-CSRF-Token, description: Påkrævet ved state-changing webkald. }
   parameters:
     OrderId: { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
     GuestType: { type: string, enum: [internal, external] }
     PaymentMethod: { type: string, enum: [card, apple_pay, mobilepay] }
+    PaymentStatus: { type: string, enum: [pending, confirmed, failed] }
+    FailureReason: { type: string, enum: [declined, cancelled, expired, amount_mismatch] }
+    PaymentGateway: { type: string, enum: [nets_test, fake] }
     OrderStatus: { type: string, enum: [pending_payment, paid, ready, handed_out, not_collected, failed] }
     TakeawayOutlet:
       type: object
@@ -324,15 +355,17 @@ components:
         id: { type: string, format: uuid }
         orderNumber: { type: string, example: T-042 }
         status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus', description: Betalingsstatus adskilt fra bestillingens workflow-status. }
         hub: { type: string }
         outlet: { type: string }
         pickupAt: { type: string, format: date-time }
         totalOre: { type: integer }
         paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
         methodSimulated: { type: boolean, description: Apple Pay/MobilePay gennemført med testkort (research R2) }
+        paymentGateway: { $ref: '#/components/schemas/PaymentGateway', description: Nets testmiljø eller simuleret FakePaymentGateway. }
         isTest: { type: boolean, description: Vises som "Testbetaling" }
         checkoutUrl: { type: [string, 'null'], description: Nets' betalingsside, mens bestillingen afventer betaling }
-        failureReason: { type: [string, 'null'], description: Årsag, når status er failed (declined, cancelled, expired, …) }
+        failureReason: { oneOf: [ { $ref: '#/components/schemas/FailureReason' }, { type: 'null' } ], description: Årsag når paymentStatus=failed; ikke takeaway-order status. }
         lines: { type: array, items: { $ref: '#/components/schemas/OrderLine' } }
         createdAt: { type: string, format: date-time }
         theme:
