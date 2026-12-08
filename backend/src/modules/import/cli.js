@@ -1,4 +1,4 @@
-// CLI: npm run import -- /data/kassedata/*.xlsx  (eller en mappe)
+// CLI: npm run import -- /data/kassedata  (en mappe eller enkelte .xlsx-filer)
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../../config.js';

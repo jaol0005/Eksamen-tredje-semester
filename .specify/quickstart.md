@@ -49,7 +49,10 @@ Forventet: alle tests består, herunder `payments-verify`, `lunch-*`, `users-gue
 | 8 | Gentag 2–4 med Nets' afviste testkort | Ingen betalingsskærm; "Betalingen blev afvist …" |
 | 9 | Vis skærmen for en "kok" uden at de trykker på noget | Intet trin for køkkenet (SC-004) |
 
-**Trintælling (SC-001)**: udfyldes efter T036.
+**Trintælling (SC-001)**, talt 8/12 i webappen med testgatewayen: fra forsiden er der 3 trin –
+(1) "Køb frokost" → salgssted og frokost er forvalgt, tryk "Fortsæt til betaling"; (2) Kort er
+forvalgt, tryk "Betal"; (3) betal på betalingssiden. Derefter åbner betalingsskærmen automatisk.
+I alt 3 tryk i appen plus betalingssiden. Skal bekræftes på iPhone mod Nets (T064).
 
 ## 4. Gæstetype og pris (US3, SC-008)
 

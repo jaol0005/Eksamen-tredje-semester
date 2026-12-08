@@ -255,3 +255,12 @@ Takeaway-specifikke dele bliver i fase 2: `product_outlets`, `takeaway_settings`
 | Tilføjelse | Hvorfor den er nødvendig | Enklere alternativ, der blev fravalgt |
 |---|---|---|
 | Mailpit-container (`mail`) | FR-003 kræver en verificeret lejermail; uden en mailserver kan flowet ikke demonstreres eller testes | Logge verificeringslinket – strider mod C7 (ingen tokens i logs) |
+
+## Afvigelser under implementeringen (2026-12-08)
+
+Implementeringen følger planen med få afvigelser, som er beskrevet med begrundelse i
+`docs/prompts/2026-12-08-implement.md` (afsnit "Afvigelser fra plan og tasks"). De vigtigste:
+Nets-referencen er betalingens id; `payments` har også `checkout_url` og `charge_id`; udløbsjobbet
+verificerer hos Nets før annullering; en testgateway (`PAYMENT_GATEWAY=fake`) bruges til tests og
+offline demo; frontendens personale- og adminsider ligger i `app/staff/` og `app/admin/`, og
+animationerne bruger React Natives `Animated` i stedet for `react-native-reanimated`.
