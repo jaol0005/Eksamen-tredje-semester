@@ -187,7 +187,7 @@ september afstemmer 1.128 stk. / 45.100 kr.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T064 [P] Opret `load/k6/takeaway.js` (30 iterationer/min i 5 min, p95 < 2000 ms) og kør den; gem rapporten i `docs/test/k6-takeaway.md` (SC-005, C4)
+- [X] T064 [P] Opret `load/k6/takeaway.js` (30 iterationer/min i 5 min, p95 < 2000 ms) og kør den; gem rapporten i `docs/test/k6-takeaway.md` (SC-005, C4)
 - [X] T065 [P] Gennemgå alle danske fejlbeskeder for takeaway: hvad gik galt, og hvad gør brugeren nu (FR-031, C4)
 - [X] T066 [P] Gennemgå logs fra et testforløb for tokens og personoplysninger (C7)
 - [ ] T067 Gennemfør demoforløbet i `.specify/quickstart2.md` mod Nets testmiljø på iPhone og tablet på fremvisningsnetværket; dokumentér resultatet og tabellen for kort/Apple Pay/MobilePay i `docs/test/nets-demo.md`, inkl. tiden fra betaling til visning i køkkenet (SC-003, C2, C10, C11, research.md R2)

@@ -33,7 +33,8 @@ export function setup() {
   const outlet = http.get(`${API}/takeaway/outlets`, guest).json().find((o) => o.hubCode === 'HUB2');
   const menu = http.get(`${API}/takeaway/menu?outletId=${outlet.outletId}`, guest).json();
   // Første dag med ledige tider (i dag, hvis fristen ikke er passeret).
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Copenhagen' });
+  // k6 har ikke tidszonedata; dansk dato tilnærmes med UTC+1 (løkken finder alligevel første dag med tider).
+  const today = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 10);
   let date;
   let slots = [];
   for (let i = 0; i < 10 && slots.length === 0; i += 1) {
