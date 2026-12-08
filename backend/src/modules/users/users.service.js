@@ -19,7 +19,10 @@ export function toUserDto(row) {
 
 async function assertActiveHub(hubId) {
   const { rows } = await query(`SELECT 1 FROM hubs WHERE id = $1 AND active`, [hubId]);
-  if (!rows[0]) throw errors.badRequest('Den valgte HUB findes ikke eller er lukket. Vælg en anden HUB.', [{ field: 'defaultHubId', message: 'Ukendt HUB.' }]);
+  if (!rows[0])
+    throw errors.badRequest('Den valgte HUB findes ikke eller er lukket. Vælg en anden HUB.', [
+      { field: 'defaultHubId', message: 'Ukendt HUB.' },
+    ]);
 }
 
 /** Ny profil er altid en gæst med ekstern gæstetype (FR-001, FR-003). */
@@ -33,7 +36,8 @@ export async function register({ email, password, name, defaultHubId }) {
     );
     return rows[0];
   } catch (err) {
-    if (err.code === '23505') throw errors.conflict('EMAIL_IN_USE', 'Mailadressen er allerede i brug. Log ind, eller brug en anden mailadresse.');
+    if (err.code === '23505')
+      throw errors.conflict('EMAIL_IN_USE', 'Mailadressen er allerede i brug. Log ind, eller brug en anden mailadresse.');
     throw err;
   }
 }

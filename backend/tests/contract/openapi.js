@@ -21,7 +21,10 @@ export function expectMatchesContract(res, method, path) {
   let pointer = `openapi#/paths/${esc(path)}/${method}/responses/${status}`;
   if (response.$ref) {
     pointer = `openapi${response.$ref}`;
-    response = response.$ref.split('/').slice(1).reduce((o, k) => o[k], doc);
+    response = response.$ref
+      .split('/')
+      .slice(1)
+      .reduce((o, k) => o[k], doc);
   }
   const schema = response.content?.['application/json']?.schema;
   if (!schema) return;

@@ -50,7 +50,7 @@ export async function updateHub(id, { code, name, active }) {
     `UPDATE hubs SET code = COALESCE($2, code), name = COALESCE($3, name), active = COALESCE($4, active) WHERE id = $1 RETURNING *`,
     [id, code ?? null, name ?? null, active ?? null],
   );
-  if (!rows[0]) throw errors.notFound('HUB\'en findes ikke.');
+  if (!rows[0]) throw errors.notFound("HUB'en findes ikke.");
   return toHubDto(rows[0]);
 }
 
@@ -63,8 +63,8 @@ export async function createOutlet({ hubId, name, active = true }) {
     );
     return toOutletDto(rows[0]);
   } catch (err) {
-    if (err.code === '23503') throw errors.badRequest('HUB\'en findes ikke. Vælg en anden HUB.');
-    if (err.code === '23505') throw errors.conflict('OUTLET_EXISTS', 'Der findes allerede et salgssted med det navn i HUB\'en.');
+    if (err.code === '23503') throw errors.badRequest("HUB'en findes ikke. Vælg en anden HUB.");
+    if (err.code === '23505') throw errors.conflict('OUTLET_EXISTS', "Der findes allerede et salgssted med det navn i HUB'en.");
     throw err;
   }
 }

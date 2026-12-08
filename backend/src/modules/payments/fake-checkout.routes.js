@@ -22,7 +22,11 @@ export function fakeCheckoutRoutes({ gateway }) {
     if (!p) throw errors.notFound('Testbetalingen findes ikke.');
     res.type('html').send(page(req.params.id, p));
   });
-  for (const [action, outcome] of [['approve', 'approved'], ['decline', 'declined'], ['cancel', 'cancelled']]) {
+  for (const [action, outcome] of [
+    ['approve', 'approved'],
+    ['decline', 'declined'],
+    ['cancel', 'cancelled'],
+  ]) {
     r.post(`/fake-gateway/checkout/:id/${action}`, (req, res) => {
       const p = gateway.payments.get(req.params.id);
       if (!p) throw errors.notFound('Testbetalingen findes ikke.');

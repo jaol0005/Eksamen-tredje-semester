@@ -77,7 +77,10 @@ export function createLunchService({ paymentService }) {
     );
     if (existing[0]) {
       const r = existing[0];
-      return { reused: true, body: { purchaseId: r.purchase_id, paymentId: r.payment_id, checkoutUrl: r.checkout_url, amountOre: r.amount_ore } };
+      return {
+        reused: true,
+        body: { purchaseId: r.purchase_id, paymentId: r.payment_id, checkoutUrl: r.checkout_url, amountOre: r.amount_ore },
+      };
     }
 
     const created = await withTransaction(async (client) => {
@@ -103,7 +106,10 @@ export function createLunchService({ paymentService }) {
       });
       return { reused: false, body: { ...created, checkoutUrl } };
     } catch (err) {
-      if (err instanceof GatewayTimeoutError) throw errors.gatewayTimeout('Nets svarede ikke i tide, så betalingen blev ikke startet. Prøv igen om lidt, eller betal ved kassen.');
+      if (err instanceof GatewayTimeoutError)
+        throw errors.gatewayTimeout(
+          'Nets svarede ikke i tide, så betalingen blev ikke startet. Prøv igen om lidt, eller betal ved kassen.',
+        );
       throw errors.badGateway('Betalingen kunne ikke startes hos Nets. Prøv igen om lidt, eller betal ved kassen.');
     }
   }
@@ -126,7 +132,10 @@ export function createLunchService({ paymentService }) {
   async function getReceipt(userId, purchaseId) {
     const r = await findPurchase(userId, purchaseId);
     if (r.status !== 'confirmed') {
-      throw errors.conflict('PAYMENT_NOT_CONFIRMED', 'Betalingen er ikke bekræftet, så der er ingen betalingsskærm. Betal igen eller ved kassen.');
+      throw errors.conflict(
+        'PAYMENT_NOT_CONFIRMED',
+        'Betalingen er ikke bekræftet, så der er ingen betalingsskærm. Betal igen eller ved kassen.',
+      );
     }
     const today = danishDate();
     if (r.service_date !== today) {

@@ -6,9 +6,10 @@ import YAML from 'yaml';
 
 const read = (p) => YAML.parse(fs.readFileSync(p, 'utf8'));
 const core = read('../.specify/memory/contracts/openapi-core.yaml');
-const takeaway = fs.existsSync('../.specify/memory/contracts/openapi-takeaway.yaml') && process.argv.includes('--with-takeaway')
-  ? read('../.specify/memory/contracts/openapi-takeaway.yaml')
-  : null;
+const takeaway =
+  fs.existsSync('../.specify/memory/contracts/openapi-takeaway.yaml') && process.argv.includes('--with-takeaway')
+    ? read('../.specify/memory/contracts/openapi-takeaway.yaml')
+    : null;
 
 const merged = structuredClone(core);
 merged.info = {
@@ -40,5 +41,9 @@ if (takeaway) {
   }
 }
 
-fs.writeFileSync('openapi.yaml', '# Genereret af backend/tools/merge-openapi.mjs – ret kontrakterne i .specify/memory/contracts\n' + YAML.stringify(merged, { lineWidth: 0 }));
+fs.writeFileSync(
+  'openapi.yaml',
+  '# Genereret af backend/tools/merge-openapi.mjs – ret kontrakterne i .specify/memory/contracts\n' +
+    YAML.stringify(merged, { lineWidth: 0 }),
+);
 console.log(`openapi.yaml: ${Object.keys(merged.paths).length} paths`);

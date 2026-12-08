@@ -16,15 +16,12 @@ export const errors = {
     new AppError(400, 'VALIDATION_ERROR', message, details),
   unauthorized: (message = 'Du er ikke logget ind, eller dit login er udløbet. Log ind igen.') =>
     new AppError(401, 'UNAUTHORIZED', message),
-  forbidden: (message = 'Du har ikke adgang til denne funktion med din rolle.') =>
-    new AppError(403, 'FORBIDDEN', message),
-  notFound: (message = 'Det, du leder efter, findes ikke. Gå tilbage og prøv igen.') =>
-    new AppError(404, 'NOT_FOUND', message),
+  forbidden: (message = 'Du har ikke adgang til denne funktion med din rolle.') => new AppError(403, 'FORBIDDEN', message),
+  notFound: (message = 'Det, du leder efter, findes ikke. Gå tilbage og prøv igen.') => new AppError(404, 'NOT_FOUND', message),
   conflict: (code, message) => new AppError(409, code, message),
   gone: (code, message) => new AppError(410, code, message),
   unprocessable: (code, message) => new AppError(422, code, message),
-  badGateway: (message = 'Betalingen kunne ikke startes hos Nets. Prøv igen om lidt.') =>
-    new AppError(502, 'GATEWAY_ERROR', message),
+  badGateway: (message = 'Betalingen kunne ikke startes hos Nets. Prøv igen om lidt.') => new AppError(502, 'GATEWAY_ERROR', message),
   gatewayTimeout: (message = 'Nets svarede ikke i tide. Betalingen afventer; prøv igen om lidt.') =>
     new AppError(504, 'GATEWAY_TIMEOUT', message),
   unavailable: (message = 'Systemet svarer ikke lige nu. Vent et øjeblik, og prøv igen.') =>
@@ -42,7 +39,7 @@ function isDbUnavailable(err) {
 }
 
 export function notFoundHandler(req, res, next) {
-  next(errors.notFound('Adressen findes ikke i API\'et.'));
+  next(errors.notFound("Adressen findes ikke i API'et."));
 }
 
 export function errorHandler(err, req, res, next) {

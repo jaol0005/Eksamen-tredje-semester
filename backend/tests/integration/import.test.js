@@ -22,9 +22,36 @@ describe('import af kassedata', () => {
        FROM historical_sales s JOIN outlets o ON o.id = s.outlet_id JOIN hubs h ON h.id = o.hub_id ORDER BY s.plu_code`,
     );
     expect(rows).toEqual([
-      { plu_code: '378', sales_type: 'lunch', guest_type: 'internal', quantity: 10, amount_ore: 30950, period_month: '2026-09-01', name: 'Kantinen', code: 'HUB2' },
-      { plu_code: '379', sales_type: 'other', guest_type: null, quantity: 3, amount_ore: 3000, period_month: '2026-09-01', name: 'Kantinen', code: 'HUB2' },
-      { plu_code: '381', sales_type: 'lunch', guest_type: 'external', quantity: 2, amount_ore: 12380, period_month: '2026-09-01', name: 'Kantinen', code: 'HUB2' },
+      {
+        plu_code: '378',
+        sales_type: 'lunch',
+        guest_type: 'internal',
+        quantity: 10,
+        amount_ore: 30950,
+        period_month: '2026-09-01',
+        name: 'Kantinen',
+        code: 'HUB2',
+      },
+      {
+        plu_code: '379',
+        sales_type: 'other',
+        guest_type: null,
+        quantity: 3,
+        amount_ore: 3000,
+        period_month: '2026-09-01',
+        name: 'Kantinen',
+        code: 'HUB2',
+      },
+      {
+        plu_code: '381',
+        sales_type: 'lunch',
+        guest_type: 'external',
+        quantity: 2,
+        amount_ore: 12380,
+        period_month: '2026-09-01',
+        name: 'Kantinen',
+        code: 'HUB2',
+      },
     ]);
   });
 
@@ -37,7 +64,9 @@ describe('import af kassedata', () => {
       { sales_date: '2026-09-02', plu_code: '378', quantity: 4 },
       { sales_date: '2026-09-02', plu_code: '379', quantity: 3 },
     ]);
-    const q = await query(`SELECT to_char(quarter_start_local, 'HH24:MI') AS q, transactions FROM historical_quarter_activity WHERE transactions > 0 ORDER BY 1`);
+    const q = await query(
+      `SELECT to_char(quarter_start_local, 'HH24:MI') AS q, transactions FROM historical_quarter_activity WHERE transactions > 0 ORDER BY 1`,
+    );
     expect(q.rows).toEqual([
       { q: '11:00', transactions: 4 },
       { q: '11:15', transactions: 5 },
@@ -72,7 +101,10 @@ describe('import af kassedata', () => {
     await importFile(await buildExportFile());
     expect((await query(`SELECT * FROM payments`)).rows).toEqual(before);
     const sources = (await query(`SELECT source, count(*) AS n FROM reporting.v_sales GROUP BY source ORDER BY source`)).rows;
-    expect(sources).toEqual([{ source: 'App', n: 1 }, { source: 'Historisk import', n: 3 }]);
+    expect(sources).toEqual([
+      { source: 'App', n: 1 },
+      { source: 'Historisk import', n: 3 },
+    ]);
   });
 
   it('manglende gæstetype og betalingsmetode vises som "Ukendt" i viewet', async () => {
@@ -82,23 +114,36 @@ describe('import af kassedata', () => {
   });
 
   const realDir = '/data/kassedata';
-  const realFiles = fs.existsSync(realDir) ? fs.readdirSync(realDir).filter((f) => f.endsWith('.xlsx')).map((f) => path.join(realDir, f)) : [];
+  const realFiles = fs.existsSync(realDir)
+    ? fs
+        .readdirSync(realDir)
+        .filter((f) => f.endsWith('.xlsx'))
+        .map((f) => path.join(realDir, f))
+    : [];
 
-  it.skipIf(realFiles.length < 10)('afstemning mod de rigtige filer: september 25.458 frokoster og 81.367.550 øre', async () => {
-    const results = await importFiles(realFiles);
-    expect(results.filter((r) => r.status === 'imported')).toHaveLength(10);
-    const { rows } = await query(
-      `SELECT sum(quantity) AS qty, sum(amount_ore) AS ore FROM reporting.v_sales
+  it.skipIf(realFiles.length < 10)(
+    'afstemning mod de rigtige filer: september 25.458 frokoster og 81.367.550 øre',
+    async () => {
+      const results = await importFiles(realFiles);
+      expect(results.filter((r) => r.status === 'imported')).toHaveLength(10);
+      const { rows } = await query(
+        `SELECT sum(quantity) AS qty, sum(amount_ore) AS ore FROM reporting.v_sales
        WHERE source = 'Historisk import' AND sales_type = 'lunch' AND period_month = '2026-09-01'`,
-    );
-    expect(rows[0]).toEqual({ qty: 25458, ore: 81367550 });
-    const oct = await query(
-      `SELECT sum(quantity) AS qty FROM reporting.v_sales WHERE source = 'Historisk import' AND sales_type = 'lunch' AND period_month = '2026-10-01'`,
-    );
-    expect(oct.rows[0].qty).toBe(23558);
-    const quarters = await query(
-      `SELECT hub, count(DISTINCT quarter_start_local) AS n FROM reporting.v_quarter_activity WHERE period_month = '2026-09-01' GROUP BY hub ORDER BY hub`,
-    );
-    expect(quarters.rows).toEqual([{ hub: 'HUB1', n: 12 }, { hub: 'HUB2', n: 12 }, { hub: 'HUB3', n: 12 }]);
-  }, 120000);
+      );
+      expect(rows[0]).toEqual({ qty: 25458, ore: 81367550 });
+      const oct = await query(
+        `SELECT sum(quantity) AS qty FROM reporting.v_sales WHERE source = 'Historisk import' AND sales_type = 'lunch' AND period_month = '2026-10-01'`,
+      );
+      expect(oct.rows[0].qty).toBe(23558);
+      const quarters = await query(
+        `SELECT hub, count(DISTINCT quarter_start_local) AS n FROM reporting.v_quarter_activity WHERE period_month = '2026-09-01' GROUP BY hub ORDER BY hub`,
+      );
+      expect(quarters.rows).toEqual([
+        { hub: 'HUB1', n: 12 },
+        { hub: 'HUB2', n: 12 },
+        { hub: 'HUB3', n: 12 },
+      ]);
+    },
+    120000,
+  );
 });

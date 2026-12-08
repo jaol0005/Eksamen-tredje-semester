@@ -4,6 +4,9 @@ import { createTestContext } from '../helpers.js';
 import { buildExportFile } from '../fixtures/kassedata.js';
 import { importFile } from '../../src/modules/import/import.service.js';
 import { db, query } from '../../src/db/index.js';
+import { USERS } from '../helpers.js';
+import { freezeTime, placeOrder } from './takeaway-helpers.js';
+import { vi } from 'vitest';
 
 const ctx = createTestContext();
 beforeEach(() => ctx.reset());
@@ -30,6 +33,31 @@ async function asTableau(sql) {
 }
 
 describe('reporting-skemaet', () => {
+  it('v_sales har appens betalte takeaway med antal retter, beløb og afhentnings-HUB (T061)', async () => {
+    freezeTime();
+    try {
+      await placeOrder(ctx, USERS.external, {
+        body: { lines: [{ productId: ctx.data.takeawayProductIds['Dagens varme ret'], quantity: 3 }] },
+      });
+      await placeOrder(ctx, USERS.external, { outcome: 'declined' });
+    } finally {
+      vi.useRealTimers();
+    }
+    const { rows } = await query(`SELECT * FROM reporting.v_sales WHERE source = 'App' AND sales_type = 'takeaway'`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      is_test: true,
+      test_payment: 'Ja',
+      hub: 'HUB2',
+      outlet: 'Kantinen',
+      pickup_hub: 'HUB2',
+      guest_type: 'external',
+      payment_method: 'card',
+      quantity: 3,
+      amount_ore: 12000,
+    });
+  });
+
   it('v_sales har appens betalinger med Kilde = App, Testbetaling = Ja og alle felter', async () => {
     await confirmedLunch('HUB1/Kayīs');
     const { rows } = await query(`SELECT * FROM reporting.v_sales WHERE source = 'App'`);
@@ -65,7 +93,9 @@ describe('reporting-skemaet', () => {
     await confirmedLunch('HUB2/Kantinen');
     await confirmedLunch('HUB2/Kantinen');
     await importFile(await buildExportFile());
-    const { rows } = await query(`SELECT source, hub, outlet, sales_date, quantity FROM reporting.v_daily_sales ORDER BY source, sales_date`);
+    const { rows } = await query(
+      `SELECT source, hub, outlet, sales_date, quantity FROM reporting.v_daily_sales ORDER BY source, sales_date`,
+    );
     expect(rows).toEqual([
       { source: 'App', hub: 'HUB2', outlet: 'Kantinen', sales_date: '2026-12-08', quantity: 2 },
       { source: 'Historisk import', hub: 'HUB2', outlet: 'Kantinen', sales_date: '2026-09-01', quantity: 8 },
@@ -76,12 +106,29 @@ describe('reporting-skemaet', () => {
   it('v_quarter_activity har 12 kvarterer fra 11.00 til 13.45', async () => {
     await importFile(await buildExportFile());
     const { rows } = await query(`SELECT quarter_label FROM reporting.v_quarter_activity ORDER BY quarter_start_local`);
-    expect(rows.map((r) => r.quarter_label)).toEqual(['11:00', '11:15', '11:30', '11:45', '12:00', '12:15', '12:30', '12:45', '13:00', '13:15', '13:30', '13:45']);
+    expect(rows.map((r) => r.quarter_label)).toEqual([
+      '11:00',
+      '11:15',
+      '11:30',
+      '11:45',
+      '12:00',
+      '12:15',
+      '12:30',
+      '12:45',
+      '13:00',
+      '13:15',
+      '13:30',
+      '13:45',
+    ]);
   });
 
   it('v_outlets viser, at HUB1 har tre salgssteder', async () => {
     const { rows } = await query(`SELECT DISTINCT hub, outlets_in_hub FROM reporting.v_outlets ORDER BY hub`);
-    expect(rows).toEqual([{ hub: 'HUB1', outlets_in_hub: 3 }, { hub: 'HUB2', outlets_in_hub: 1 }, { hub: 'HUB3', outlets_in_hub: 1 }]);
+    expect(rows).toEqual([
+      { hub: 'HUB1', outlets_in_hub: 3 },
+      { hub: 'HUB2', outlets_in_hub: 1 },
+      { hub: 'HUB3', outlets_in_hub: 1 },
+    ]);
   });
 
   it('tableau_reader kan læse reporting', async () => {

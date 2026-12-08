@@ -36,7 +36,14 @@ export function takeawayAdminRoutes() {
         hubCode: r.hub_code,
         productIds: r.product_ids,
         settings: r.weekdays
-          ? { weekdays: r.weekdays, windowStart: r.window_start, windowEnd: r.window_end, slotMinutes: r.slot_minutes, orderCutoff: r.order_cutoff, horizonDays: r.horizon_days }
+          ? {
+              weekdays: r.weekdays,
+              windowStart: r.window_start,
+              windowEnd: r.window_end,
+              slotMinutes: r.slot_minutes,
+              orderCutoff: r.order_cutoff,
+              horizonDays: r.horizon_days,
+            }
           : null,
       })),
     );
@@ -76,7 +83,15 @@ export function takeawayAdminRoutes() {
          ON CONFLICT (outlet_id) DO UPDATE SET weekdays = EXCLUDED.weekdays, window_start = EXCLUDED.window_start,
            window_end = EXCLUDED.window_end, slot_minutes = EXCLUDED.slot_minutes, order_cutoff = EXCLUDED.order_cutoff,
            horizon_days = EXCLUDED.horizon_days`,
-        [req.valid.params.outletId, [...new Set(s.weekdays)].sort(), s.windowStart, s.windowEnd, s.slotMinutes, s.orderCutoff, s.horizonDays],
+        [
+          req.valid.params.outletId,
+          [...new Set(s.weekdays)].sort(),
+          s.windowStart,
+          s.windowEnd,
+          s.slotMinutes,
+          s.orderCutoff,
+          s.horizonDays,
+        ],
       );
       res.json({ outletId: req.valid.params.outletId, ...s });
     },

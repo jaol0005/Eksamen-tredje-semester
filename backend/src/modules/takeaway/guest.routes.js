@@ -9,9 +9,7 @@ const createOrderBody = z
     outletId: z.uuid(),
     pickupAt: z.iso.datetime({ offset: true }),
     paymentMethod: z.enum(['card', 'apple_pay', 'mobilepay']),
-    lines: z
-      .array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(20) }).strict())
-      .min(1, 'Vælg mindst én ret.'),
+    lines: z.array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(20) }).strict()).min(1, 'Vælg mindst én ret.'),
   })
   .strict();
 

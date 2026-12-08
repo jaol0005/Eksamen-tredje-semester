@@ -7,7 +7,12 @@ import { importFile } from './import.service.js';
 
 const args = process.argv.slice(2);
 const files = args.flatMap((a) =>
-  fs.statSync(a).isDirectory() ? fs.readdirSync(a).filter((f) => f.endsWith('.xlsx')).map((f) => path.join(a, f)) : [a],
+  fs.statSync(a).isDirectory()
+    ? fs
+        .readdirSync(a)
+        .filter((f) => f.endsWith('.xlsx'))
+        .map((f) => path.join(a, f))
+    : [a],
 );
 if (files.length === 0) {
   console.error('Angiv en eller flere .xlsx-filer eller en mappe, fx: npm run import -- /data/kassedata');

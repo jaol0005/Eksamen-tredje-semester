@@ -27,13 +27,24 @@ describe('kontrakt: takeaway for gæsten', () => {
   });
 
   it('GET /takeaway/slots', async () => {
-    expectMatchesContract(await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`), 'get', '/takeaway/slots');
+    expectMatchesContract(
+      await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`),
+      'get',
+      '/takeaway/slots',
+    );
   });
 
   it('POST /takeaway/orders (201, 400, 401)', async () => {
     const created = await ctx.as(USERS.external).post('/api/takeaway/orders').send(orderBody(ctx));
     expectMatchesContract(created, 'post', '/takeaway/orders');
-    expectMatchesContract(await ctx.as(USERS.external).post('/api/takeaway/orders').send({ ...orderBody(ctx), price: 1 }), 'post', '/takeaway/orders');
+    expectMatchesContract(
+      await ctx
+        .as(USERS.external)
+        .post('/api/takeaway/orders')
+        .send({ ...orderBody(ctx), price: 1 }),
+      'post',
+      '/takeaway/orders',
+    );
     expectMatchesContract(await ctx.api().post('/api/takeaway/orders').send(orderBody(ctx)), 'post', '/takeaway/orders');
   });
 
@@ -53,6 +64,10 @@ describe('kontrakt: takeaway for personalet', () => {
     expectMatchesContract(list, 'get', '/staff/takeaway/orders');
     const prod = await ctx.as(USERS.staff2).get(`/api/staff/takeaway/production?outletId=${outlet()}&date=2026-12-14`);
     expectMatchesContract(prod, 'get', '/staff/takeaway/production');
-    expectMatchesContract(await ctx.as(USERS.external).get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=2026-12-14`), 'get', '/staff/takeaway/orders');
+    expectMatchesContract(
+      await ctx.as(USERS.external).get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=2026-12-14`),
+      'get',
+      '/staff/takeaway/orders',
+    );
   });
 });

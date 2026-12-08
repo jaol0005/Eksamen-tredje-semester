@@ -82,7 +82,11 @@ export class PaymentService {
         webhookUrl: `${this.publicApiUrl}/payments/webhooks/nets`,
         webhookAuth: this.webhookAuth,
       });
-      await query(`UPDATE payments SET gateway_payment_id = $2, checkout_url = $3 WHERE id = $1`, [paymentId, gatewayPaymentId, checkoutUrl]);
+      await query(`UPDATE payments SET gateway_payment_id = $2, checkout_url = $3 WHERE id = $1`, [
+        paymentId,
+        gatewayPaymentId,
+        checkoutUrl,
+      ]);
       return { gatewayPaymentId, checkoutUrl };
     } catch (err) {
       logger.error({ paymentId, err: { name: err.name, message: err.message } }, 'Betalingen kunne ikke oprettes hos gatewayen');
@@ -141,7 +145,10 @@ export class PaymentService {
     // Reserveret eller trukket: beløb og reference skal stemme med vores egen betaling (C2).
     const reservedOrCharged = Math.max(remote.reservedOre, remote.chargedOre);
     if (remote.reference !== payment.id || reservedOrCharged !== payment.amount_ore || remote.amountOre !== payment.amount_ore) {
-      logger.error({ paymentId, gatewayPaymentId: payment.gateway_payment_id }, 'Beløb eller reference hos Nets stemmer ikke; betalingen afvises');
+      logger.error(
+        { paymentId, gatewayPaymentId: payment.gateway_payment_id },
+        'Beløb eller reference hos Nets stemmer ikke; betalingen afvises',
+      );
       const failed = await this.markFailed(paymentId, 'amount_mismatch');
       await this.releaseAtGateway(payment, remote).catch(() => {});
       return { payment: failed ?? (await this.get(paymentId)) };
@@ -222,8 +229,10 @@ export class PaymentService {
       }
     } catch (err) {
       // Kritisk: gæsten kan være trukket uden et køb. Logges med tid og reference (C10).
-      logger.error({ paymentId: payment.id, gatewayPaymentId: payment.gateway_payment_id, err: { message: err.message } },
-        'KRITISK: beløbet kunne ikke frigives hos Nets');
+      logger.error(
+        { paymentId: payment.id, gatewayPaymentId: payment.gateway_payment_id, err: { message: err.message } },
+        'KRITISK: beløbet kunne ikke frigives hos Nets',
+      );
     }
   }
 

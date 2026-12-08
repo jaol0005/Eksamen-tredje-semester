@@ -39,7 +39,10 @@ describe('frokostbetaling', () => {
     expect(second.body.purchaseId).toBe(first.started.purchaseId);
     expect(ctx.gateway.callsFor('create')).toHaveLength(1);
     // Et andet salgssted giver en ny betaling
-    const other = await ctx.as(USERS.external).post('/api/lunch/purchases').send(lunchBody(ctx, { outletId: ctx.data.outletIds['HUB1/Kayīs'] }));
+    const other = await ctx
+      .as(USERS.external)
+      .post('/api/lunch/purchases')
+      .send(lunchBody(ctx, { outletId: ctx.data.outletIds['HUB1/Kayīs'] }));
     expect(other.status).toBe(201);
   });
 
@@ -47,7 +50,11 @@ describe('frokostbetaling', () => {
     const { started, gatewayPaymentId } = await buyLunch(ctx, USERS.external, { verify: false });
     await Promise.all([
       ...Array.from({ length: 6 }, () => ctx.as(USERS.external).post(`/api/lunch/purchases/${started.purchaseId}/verify`)),
-      ctx.api().post('/api/payments/webhooks/nets').set('Authorization', 'test-webhook-auth').send({ data: { paymentId: gatewayPaymentId } }),
+      ctx
+        .api()
+        .post('/api/payments/webhooks/nets')
+        .set('Authorization', 'test-webhook-auth')
+        .send({ data: { paymentId: gatewayPaymentId } }),
     ]);
     expect((await query(`SELECT count(*) AS n FROM lunch_purchases`)).rows[0].n).toBe(1);
     expect((await query(`SELECT count(*) AS n FROM payments WHERE status = 'confirmed'`)).rows[0].n).toBe(1);
@@ -57,7 +64,10 @@ describe('frokostbetaling', () => {
   it('et deaktiveret salgssted giver 409, et ukendt produkt 404', async () => {
     await query(`UPDATE outlets SET active = false WHERE id = $1`, [ctx.data.outletIds['HUB1/Kantinen']]);
     expect((await ctx.as(USERS.external).post('/api/lunch/purchases').send(lunchBody(ctx))).status).toBe(409);
-    const res = await ctx.as(USERS.external).post('/api/lunch/purchases').send(lunchBody(ctx, { outletId: ctx.data.outletIds['HUB2/Kantinen'], productId: '00000000-0000-4000-8000-000000000000' }));
+    const res = await ctx
+      .as(USERS.external)
+      .post('/api/lunch/purchases')
+      .send(lunchBody(ctx, { outletId: ctx.data.outletIds['HUB2/Kantinen'], productId: '00000000-0000-4000-8000-000000000000' }));
     expect(res.status).toBe(404);
   });
 

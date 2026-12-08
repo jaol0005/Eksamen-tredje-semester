@@ -36,7 +36,13 @@ function readItemSheet(ws) {
   if (!ws) return [];
   return rows(ws)
     .filter((r) => isPlu(r[0]))
-    .map((r) => ({ plu: String(r[0]).trim(), name: String(r[1] ?? '').trim(), quantity: toInt(r[3]), amountOre: toOre(r[5]), marker: r[6] }));
+    .map((r) => ({
+      plu: String(r[0]).trim(),
+      name: String(r[1] ?? '').trim(),
+      quantity: toInt(r[3]),
+      amountOre: toOre(r[5]),
+      marker: r[6],
+    }));
 }
 
 function readDailySheet(ws) {
@@ -50,7 +56,9 @@ function readDailySheet(ws) {
   });
   const out = [];
   for (const r of all) {
-    const plu = String(r[0] ?? '').trim().split(/\s+/)[0];
+    const plu = String(r[0] ?? '')
+      .trim()
+      .split(/\s+/)[0];
     if (!isPlu(plu)) continue;
     dates.forEach((date, i) => {
       const q = toInt(r[i]);
@@ -81,9 +89,7 @@ export class ExcelExportImportAdapter extends PosImportAdapter {
 
     // Takeaway-varer står både i totalarket og i takeaway-arket; takeaway-arket er kilden for dem.
     const monthly = [
-      ...total
-        .filter((t) => !takeawayPlus.has(t.plu))
-        .map((t) => ({ ...t, takeaway: /take ?away/i.test(String(t.marker ?? '')) })),
+      ...total.filter((t) => !takeawayPlus.has(t.plu)).map((t) => ({ ...t, takeaway: /take ?away/i.test(String(t.marker ?? '')) })),
       ...takeaway.map((t) => ({ ...t, takeaway: true })),
     ].map(({ marker: _marker, ...rest }) => rest);
 

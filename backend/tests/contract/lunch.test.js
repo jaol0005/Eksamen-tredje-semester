@@ -10,16 +10,39 @@ afterAll(() => ctx.close());
 
 describe('kontrakt: frokost', () => {
   it('menu, køb, status, verify, mine og kvittering', async () => {
-    expectMatchesContract(await ctx.as(USERS.external).get(`/api/lunch/menu?outletId=${ctx.data.outletIds['HUB1/Kantinen']}`), 'get', '/lunch/menu');
-    expectMatchesContract(await ctx.as(USERS.external).post('/api/lunch/purchases').send({ ...lunchBody(ctx), price: 1 }), 'post', '/lunch/purchases');
+    expectMatchesContract(
+      await ctx.as(USERS.external).get(`/api/lunch/menu?outletId=${ctx.data.outletIds['HUB1/Kantinen']}`),
+      'get',
+      '/lunch/menu',
+    );
+    expectMatchesContract(
+      await ctx
+        .as(USERS.external)
+        .post('/api/lunch/purchases')
+        .send({ ...lunchBody(ctx), price: 1 }),
+      'post',
+      '/lunch/purchases',
+    );
     const created = await ctx.as(USERS.internal).post('/api/lunch/purchases').send(lunchBody(ctx));
     expectMatchesContract(created, 'post', '/lunch/purchases');
     const { started, verified } = await buyLunch(ctx, USERS.external);
     expectMatchesContract(verified, 'post', '/lunch/purchases/{purchaseId}/verify');
-    expectMatchesContract(await ctx.as(USERS.external).get(`/api/lunch/purchases/${started.purchaseId}`), 'get', '/lunch/purchases/{purchaseId}');
+    expectMatchesContract(
+      await ctx.as(USERS.external).get(`/api/lunch/purchases/${started.purchaseId}`),
+      'get',
+      '/lunch/purchases/{purchaseId}',
+    );
     expectMatchesContract(await ctx.as(USERS.external).get('/api/lunch/purchases/mine'), 'get', '/lunch/purchases/mine');
-    expectMatchesContract(await ctx.as(USERS.external).get(`/api/lunch/purchases/${started.purchaseId}/receipt`), 'get', '/lunch/purchases/{purchaseId}/receipt');
-    expectMatchesContract(await ctx.as(USERS.internal).get(`/api/lunch/purchases/${started.purchaseId}/receipt`), 'get', '/lunch/purchases/{purchaseId}/receipt');
+    expectMatchesContract(
+      await ctx.as(USERS.external).get(`/api/lunch/purchases/${started.purchaseId}/receipt`),
+      'get',
+      '/lunch/purchases/{purchaseId}/receipt',
+    );
+    expectMatchesContract(
+      await ctx.as(USERS.internal).get(`/api/lunch/purchases/${started.purchaseId}/receipt`),
+      'get',
+      '/lunch/purchases/{purchaseId}/receipt',
+    );
   });
 
   it('kerne: hubs, me, products, auth', async () => {

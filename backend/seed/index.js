@@ -50,10 +50,17 @@ async function tableExists(client, name) {
 async function ensureProductWithPrices(client, { kind, name, description, internalOre, externalOre }) {
   let { rows } = await client.query(`SELECT id FROM products WHERE kind = $1 AND name = $2`, [kind, name]);
   if (!rows[0]) {
-    ({ rows } = await client.query(`INSERT INTO products (kind, name, description) VALUES ($1, $2, $3) RETURNING id`, [kind, name, description]));
+    ({ rows } = await client.query(`INSERT INTO products (kind, name, description) VALUES ($1, $2, $3) RETURNING id`, [
+      kind,
+      name,
+      description,
+    ]));
   }
   const productId = rows[0].id;
-  for (const [guestType, amount] of [['internal', internalOre], ['external', externalOre]]) {
+  for (const [guestType, amount] of [
+    ['internal', internalOre],
+    ['external', externalOre],
+  ]) {
     await client.query(
       `INSERT INTO prices (product_id, guest_type, amount_ore, valid_from)
        SELECT $1, $2, $3, '2026-01-01T00:00:00Z'
@@ -88,7 +95,10 @@ export async function seed(client, { users = true, passwordRounds = 10 } = {}) {
       [lessee.name],
     );
     for (const domain of lessee.domains) {
-      await client.query(`INSERT INTO lessee_domains (lessee_id, domain) VALUES ($1, $2) ON CONFLICT (domain) DO NOTHING`, [rows[0].id, domain]);
+      await client.query(`INSERT INTO lessee_domains (lessee_id, domain) VALUES ($1, $2) ON CONFLICT (domain) DO NOTHING`, [
+        rows[0].id,
+        domain,
+      ]);
     }
   }
 
@@ -121,7 +131,10 @@ export async function seed(client, { users = true, passwordRounds = 10 } = {}) {
         [outletIds[key]],
       );
       for (const id of Object.values(takeawayProductIds)) {
-        await client.query(`INSERT INTO product_outlets (product_id, outlet_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, outletIds[key]]);
+        await client.query(`INSERT INTO product_outlets (product_id, outlet_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+          id,
+          outletIds[key],
+        ]);
       }
     }
   }
@@ -148,7 +161,10 @@ export async function seed(client, { users = true, passwordRounds = 10 } = {}) {
       );
       userIds[u.email] = rows[0].id;
       for (const key of u.staffOutlets ?? []) {
-        await client.query(`INSERT INTO staff_outlets (user_id, outlet_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [rows[0].id, outletIds[key]]);
+        await client.query(`INSERT INTO staff_outlets (user_id, outlet_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+          rows[0].id,
+          outletIds[key],
+        ]);
       }
     }
   }

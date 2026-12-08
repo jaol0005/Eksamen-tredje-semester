@@ -12,13 +12,16 @@ afterEach(() => vi.useRealTimers());
 afterAll(() => ctx.close());
 
 const outlet = () => ctx.data.outletIds['HUB2/Kantinen'];
-const list = (email = USERS.staff2, date = '2026-12-14') => ctx.as(email).get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=${date}`);
+const list = (email = USERS.staff2, date = '2026-12-14') =>
+  ctx.as(email).get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=${date}`);
 
 describe('køkkenets oversigt', () => {
   it('viser kun betalte bestillinger, sorteret efter afhentningstid', async () => {
     const ids = ctx.data.takeawayProductIds;
     await placeOrder(ctx, USERS.external, { body: { pickupAt: '2026-12-14T15:00:00.000Z' } });
-    await placeOrder(ctx, USERS.internal, { body: { pickupAt: '2026-12-14T14:15:00.000Z', lines: [{ productId: ids['Globetrotter'], quantity: 3 }] } });
+    await placeOrder(ctx, USERS.internal, {
+      body: { pickupAt: '2026-12-14T14:15:00.000Z', lines: [{ productId: ids['Globetrotter'], quantity: 3 }] },
+    });
     await placeOrder(ctx, USERS.external, { outcome: 'declined' });
     await placeOrder(ctx, USERS.external, { outcome: 'pending' });
     const res = await list();
@@ -32,7 +35,14 @@ describe('køkkenets oversigt', () => {
   it('produktionslisten summerer betalte bestillinger pr. ret og pr. tidspunkt', async () => {
     const ids = ctx.data.takeawayProductIds;
     await placeOrder(ctx, USERS.external, { body: { lines: [{ productId: ids['Sprout'], quantity: 2 }] } });
-    await placeOrder(ctx, USERS.internal, { body: { lines: [{ productId: ids['Sprout'], quantity: 1 }, { productId: ids['Homebound'], quantity: 1 }] } });
+    await placeOrder(ctx, USERS.internal, {
+      body: {
+        lines: [
+          { productId: ids['Sprout'], quantity: 1 },
+          { productId: ids['Homebound'], quantity: 1 },
+        ],
+      },
+    });
     await placeOrder(ctx, USERS.external, { outcome: 'declined', body: { lines: [{ productId: ids['Sprout'], quantity: 5 }] } });
     const res = await ctx.as(USERS.staff2).get(`/api/staff/takeaway/production?outletId=${outlet()}&date=2026-12-14`);
     expect(res.status).toBe(200);
@@ -55,10 +65,16 @@ describe('køkkenets oversigt', () => {
     await placeOrder(ctx, USERS.external);
     const first = await list();
     expect(first.headers.etag).toBeTruthy();
-    const second = await ctx.as(USERS.staff2).get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=2026-12-14`).set('If-None-Match', first.headers.etag);
+    const second = await ctx
+      .as(USERS.staff2)
+      .get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=2026-12-14`)
+      .set('If-None-Match', first.headers.etag);
     expect(second.status).toBe(304);
     await placeOrder(ctx, USERS.internal);
-    const third = await ctx.as(USERS.staff2).get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=2026-12-14`).set('If-None-Match', first.headers.etag);
+    const third = await ctx
+      .as(USERS.staff2)
+      .get(`/api/staff/takeaway/orders?outletId=${outlet()}&date=2026-12-14`)
+      .set('If-None-Match', first.headers.etag);
     expect(third.status).toBe(200);
     expect(third.body).toHaveLength(2);
   });

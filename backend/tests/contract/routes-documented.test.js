@@ -9,7 +9,9 @@ afterAll(() => ctx.close());
 
 const doc = loadOpenApi();
 const ops = Object.entries(doc.paths).flatMap(([p, def]) =>
-  Object.keys(def).filter((m) => ['get', 'post', 'put', 'patch', 'delete'].includes(m)).map((m) => [m, p]),
+  Object.keys(def)
+    .filter((m) => ['get', 'post', 'put', 'patch', 'delete'].includes(m))
+    .map((m) => [m, p]),
 );
 
 describe('openapi.yaml ↔ routes', () => {

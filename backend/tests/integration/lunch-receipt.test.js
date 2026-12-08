@@ -48,6 +48,9 @@ describe('betalingsskærm', () => {
     await buyLunch(ctx, USERS.external, { outcome: 'declined' });
     await buyLunch(ctx, USERS.external);
     const mine = await ctx.as(USERS.external).get('/api/lunch/purchases/mine');
-    expect(mine.body.map((p) => [p.status, p.canShowReceipt])).toEqual([['confirmed', true], ['failed', false]]);
+    expect(mine.body.map((p) => [p.status, p.canShowReceipt])).toEqual([
+      ['confirmed', true],
+      ['failed', false],
+    ]);
   });
 });

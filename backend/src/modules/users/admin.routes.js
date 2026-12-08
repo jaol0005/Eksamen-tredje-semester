@@ -10,7 +10,15 @@ const lesseeInput = z
   .object({
     name: z.string().trim().min(1).max(100),
     active: z.boolean(),
-    domains: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Ugyldigt domæne')).max(20),
+    domains: z
+      .array(
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Ugyldigt domæne'),
+      )
+      .max(20),
   })
   .strict();
 

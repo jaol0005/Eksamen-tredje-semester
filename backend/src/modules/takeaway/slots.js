@@ -36,7 +36,13 @@ export function allSlots(settings, date) {
 export function availableSlots(settings, date, now = new Date()) {
   const passed = cutoffPassed(settings, date, now);
   if (passed || !isBookableDate(settings, date, now)) return { date, cutoffPassed: passed, slots: [] };
-  return { date, cutoffPassed: false, slots: allSlots(settings, date).filter((s) => s > now).map((s) => s.toISOString()) };
+  return {
+    date,
+    cutoffPassed: false,
+    slots: allSlots(settings, date)
+      .filter((s) => s > now)
+      .map((s) => s.toISOString()),
+  };
 }
 
 /**
@@ -47,10 +53,20 @@ export function validatePickup(settings, pickupAt, now = new Date()) {
   const date = danishDate(pickupAt);
   const isSlot = allSlots(settings, date).some((s) => s.getTime() === pickupAt.getTime());
   if (!settings.weekdays.includes(danishWeekday(date)) || !isSlot) {
-    return { ok: false, status: 400, code: 'INVALID_PICKUP_TIME', message: 'Tidspunktet er ikke et ledigt afhentningstidspunkt. Vælg et af de viste tidspunkter.' };
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_PICKUP_TIME',
+      message: 'Tidspunktet er ikke et ledigt afhentningstidspunkt. Vælg et af de viste tidspunkter.',
+    };
   }
   if (!isBookableDate(settings, date, now)) {
-    return { ok: false, status: 400, code: 'INVALID_PICKUP_TIME', message: 'Dagen kan ikke bestilles endnu eller er passeret. Vælg en af de viste dage.' };
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_PICKUP_TIME',
+      message: 'Dagen kan ikke bestilles endnu eller er passeret. Vælg en af de viste dage.',
+    };
   }
   if (cutoffPassed(settings, date, now)) {
     return {

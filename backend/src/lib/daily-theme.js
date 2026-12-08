@@ -24,9 +24,30 @@ export const PALETTES = [
 ];
 
 export const SYMBOLS = [
-  'star', 'leaf', 'wave', 'sun', 'moon', 'heart', 'diamond', 'flower',
-  'bolt', 'cloud', 'drop', 'flame', 'tree', 'fish', 'bird', 'anchor',
-  'crown', 'key', 'bell', 'snowflake', 'apple', 'cup', 'feather', 'shell',
+  'star',
+  'leaf',
+  'wave',
+  'sun',
+  'moon',
+  'heart',
+  'diamond',
+  'flower',
+  'bolt',
+  'cloud',
+  'drop',
+  'flame',
+  'tree',
+  'fish',
+  'bird',
+  'anchor',
+  'crown',
+  'key',
+  'bell',
+  'snowflake',
+  'apple',
+  'cup',
+  'feather',
+  'shell',
 ];
 
 function dayNumber(dateStr) {

@@ -17,14 +17,15 @@ export async function requestVerification({ userId, email, mailSender }) {
   if (!rows[0]) {
     throw errors.unprocessable(
       'NOT_A_LESSEE_DOMAIN',
-      'Mailadressen tilhører ikke en lejer i HUB\'erne. Brug din arbejdsmail, eller bed kantinen om at bekræfte dig.',
+      "Mailadressen tilhører ikke en lejer i HUB'erne. Brug din arbejdsmail, eller bed kantinen om at bekræfte dig.",
     );
   }
   const token = crypto.randomBytes(32).toString('base64url');
-  await query(
-    `INSERT INTO email_verifications (user_id, email, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '24 hours')`,
-    [userId, email, hashToken(token)],
-  );
+  await query(`INSERT INTO email_verifications (user_id, email, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '24 hours')`, [
+    userId,
+    email,
+    hashToken(token),
+  ]);
   await query(`UPDATE users SET declared_guest_type = 'internal' WHERE id = $1`, [userId]);
   const link = `${config().PUBLIC_WEB_URL.replace(/\/$/, '')}/verify-email?token=${token}`;
   await mailSender.send({

@@ -12,7 +12,13 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 afterAll(() => ctx.close());
 
-const orderStatus = async (id) => (await query(`SELECT o.status, p.status AS payment_status FROM takeaway_orders o JOIN payments p ON p.id = o.payment_id WHERE o.id = $1`, [id])).rows[0];
+const orderStatus = async (id) =>
+  (
+    await query(
+      `SELECT o.status, p.status AS payment_status FROM takeaway_orders o JOIN payments p ON p.id = o.payment_id WHERE o.id = $1`,
+      [id],
+    )
+  ).rows[0];
 
 describe('takeaway-betaling', () => {
   it('godkendt hos Nets → paid efter verify, med ordrenummer T-001', async () => {
@@ -72,7 +78,13 @@ describe('takeaway-betaling', () => {
   it('gentagne og samtidige bekræftelser giver én betaling og én betalt bestilling', async () => {
     const { order, gatewayPaymentId } = await placeOrder(ctx, USERS.external, { verify: false });
     const calls = Array.from({ length: 8 }, () => ctx.as(USERS.external).post(`/api/takeaway/orders/${order.id}/verify`));
-    calls.push(ctx.api().post('/api/payments/webhooks/nets').set('Authorization', 'test-webhook-auth').send({ data: { paymentId: gatewayPaymentId } }));
+    calls.push(
+      ctx
+        .api()
+        .post('/api/payments/webhooks/nets')
+        .set('Authorization', 'test-webhook-auth')
+        .send({ data: { paymentId: gatewayPaymentId } }),
+    );
     const results = await Promise.all(calls);
     expect(results.every((r) => r.status === 200)).toBe(true);
     const { rows } = await query(`SELECT status, paid_at FROM takeaway_orders`);
@@ -101,8 +113,12 @@ describe('takeaway-betaling', () => {
   it('en fejl midt i bekræftelsen ruller både betaling og bestilling tilbage', async () => {
     const { order } = await placeOrder(ctx, USERS.external, { verify: false });
     // Simulér at databasen fejler i bestillingens del af transaktionen
-    await query(`CREATE OR REPLACE FUNCTION fail_paid() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'simuleret databasefejl'; END $$ LANGUAGE plpgsql`);
-    await query(`CREATE TRIGGER fail_paid BEFORE UPDATE OF status ON takeaway_orders FOR EACH ROW WHEN (NEW.status = 'paid') EXECUTE FUNCTION fail_paid()`);
+    await query(
+      `CREATE OR REPLACE FUNCTION fail_paid() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'simuleret databasefejl'; END $$ LANGUAGE plpgsql`,
+    );
+    await query(
+      `CREATE TRIGGER fail_paid BEFORE UPDATE OF status ON takeaway_orders FOR EACH ROW WHEN (NEW.status = 'paid') EXECUTE FUNCTION fail_paid()`,
+    );
     try {
       const res = await ctx.as(USERS.external).post(`/api/takeaway/orders/${order.id}/verify`);
       expect(res.status).toBe(500);

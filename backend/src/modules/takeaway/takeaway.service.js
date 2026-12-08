@@ -38,7 +38,15 @@ async function linesFor(orderIds) {
   const map = new Map();
   for (const r of rows) {
     if (!map.has(r.order_id)) map.set(r.order_id, []);
-    map.get(r.order_id).push({ productId: r.product_id, name: r.name, quantity: r.quantity, unitPriceOre: r.unit_price_ore, lineTotalOre: r.line_total_ore });
+    map
+      .get(r.order_id)
+      .push({
+        productId: r.product_id,
+        name: r.name,
+        quantity: r.quantity,
+        unitPriceOre: r.unit_price_ore,
+        lineTotalOre: r.line_total_ore,
+      });
   }
   return map;
 }
@@ -135,7 +143,9 @@ export function createTakeawayService({ paymentService }) {
   async function createOrder(userId, { outletId, pickupAt, paymentMethod, lines }) {
     const totalItems = lines.reduce((s, l) => s + l.quantity, 0);
     if (totalItems > MAX_ITEMS_PER_ORDER) {
-      throw errors.badRequest(`En bestilling kan højst have ${MAX_ITEMS_PER_ORDER} retter i alt. Fjern nogle retter, eller kontakt kantinen om mødeforplejning.`);
+      throw errors.badRequest(
+        `En bestilling kan højst have ${MAX_ITEMS_PER_ORDER} retter i alt. Fjern nogle retter, eller kontakt kantinen om mødeforplejning.`,
+      );
     }
     if (new Set(lines.map((l) => l.productId)).size !== lines.length) {
       throw errors.badRequest('Den samme ret står flere gange. Ret antallet på én linje i stedet.');
@@ -147,7 +157,9 @@ export function createTakeawayService({ paymentService }) {
       const settings = await getSettings(outletId, client);
       const check = validatePickup(settings, pickup, now);
       if (!check.ok) {
-        throw check.status === 409 ? errors.conflict(check.code, check.message) : Object.assign(errors.badRequest(check.message), { code: check.code });
+        throw check.status === 409
+          ? errors.conflict(check.code, check.message)
+          : Object.assign(errors.badRequest(check.message), { code: check.code });
       }
       const user = await getUser(userId, client);
       const guestType = user.confirmed_guest_type; // aldrig fra klienten (C7)
@@ -161,14 +173,24 @@ export function createTakeawayService({ paymentService }) {
           [line.productId, outletId],
         );
         if (!rows[0] || !rows[0].active) {
-          throw errors.conflict('PRODUCT_UNAVAILABLE', 'En af retterne kan ikke bestilles på dette afhentningssted længere. Fjern den fra kurven og prøv igen.');
+          throw errors.conflict(
+            'PRODUCT_UNAVAILABLE',
+            'En af retterne kan ikke bestilles på dette afhentningssted længere. Fjern den fra kurven og prøv igen.',
+          );
         }
         const unit = await priceFor(line.productId, guestType, now, client);
         priced.push({ ...line, unit, total: unit * line.quantity });
       }
       const totalOre = priced.reduce((s, l) => s + l.total, 0);
 
-      const payment = await paymentService.createPending(client, { userId, outletId, purpose: 'takeaway', guestType, method: paymentMethod, amountOre: totalOre });
+      const payment = await paymentService.createPending(client, {
+        userId,
+        outletId,
+        purpose: 'takeaway',
+        guestType,
+        method: paymentMethod,
+        amountOre: totalOre,
+      });
       const dailyNumber = await nextDailyNumber(client, outletId, check.pickupDate);
       const { rows: orderRows } = await client.query(
         `INSERT INTO takeaway_orders (user_id, outlet_id, pickup_at, pickup_date, daily_number, guest_type, total_ore, payment_id)
@@ -191,7 +213,8 @@ export function createTakeawayService({ paymentService }) {
       });
       return { order: await getOrder(userId, created.orderId), checkoutUrl };
     } catch (err) {
-      if (err instanceof GatewayTimeoutError) throw errors.gatewayTimeout('Nets svarede ikke i tide, så bestillingen blev ikke gennemført. Prøv igen om lidt.');
+      if (err instanceof GatewayTimeoutError)
+        throw errors.gatewayTimeout('Nets svarede ikke i tide, så bestillingen blev ikke gennemført. Prøv igen om lidt.');
       throw errors.badGateway('Betalingen kunne ikke startes hos Nets, så bestillingen blev ikke gennemført. Prøv igen om lidt.');
     }
   }
@@ -273,14 +296,16 @@ export function createTakeawayService({ paymentService }) {
   /** Klar/udleveret med betinget UPDATE, så en dobbelt udlevering giver 409 (FR-020). */
   async function setStatus(user, orderId, target) {
     const { rows } = await query(`SELECT outlet_id, status FROM takeaway_orders WHERE id = $1`, [orderId]);
-    if (!rows[0] || !STAFF_STATUSES.includes(rows[0].status)) throw errors.notFound('Bestillingen findes ikke blandt de betalte bestillinger.');
+    if (!rows[0] || !STAFF_STATUSES.includes(rows[0].status))
+      throw errors.notFound('Bestillingen findes ikke blandt de betalte bestillinger.');
     await assertStaffAccess(user, rows[0].outlet_id);
     const from = target === 'ready' ? ['paid'] : ['paid', 'ready'];
     const col = target === 'ready' ? 'ready_at' : 'handed_out_at';
-    const { rowCount } = await query(
-      `UPDATE takeaway_orders SET status = $2, ${col} = now() WHERE id = $1 AND status = ANY($3)`,
-      [orderId, target, from],
-    );
+    const { rowCount } = await query(`UPDATE takeaway_orders SET status = $2, ${col} = now() WHERE id = $1 AND status = ANY($3)`, [
+      orderId,
+      target,
+      from,
+    ]);
     if (rowCount === 0) {
       const current = (await query(`SELECT status FROM takeaway_orders WHERE id = $1`, [orderId])).rows[0].status;
       if (current === 'handed_out') throw errors.conflict('ALREADY_HANDED_OUT', 'Bestillingen er allerede udleveret.');
@@ -302,5 +327,18 @@ export function createTakeawayService({ paymentService }) {
     return rowCount;
   }
 
-  return { staffOutlets, listOutlets, getMenu, getSlots, createOrder, getOrder, verifyOrder, listMine, listForStaff, production, setStatus, markNotCollected };
+  return {
+    staffOutlets,
+    listOutlets,
+    getMenu,
+    getSlots,
+    createOrder,
+    getOrder,
+    verifyOrder,
+    listMine,
+    listForStaff,
+    production,
+    setStatus,
+    markNotCollected,
+  };
 }

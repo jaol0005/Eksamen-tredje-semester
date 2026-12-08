@@ -25,7 +25,9 @@ describe('takeaway-pris', () => {
     expect(res.status).toBe(201);
     expect(res.body.order).toMatchObject({ status: 'pending_payment', totalOre: 8000, isTest: true });
     expect(res.body.order.lines.map((l) => l.unitPriceOre)).toEqual([4000, 4000]);
-    const { rows } = await query(`SELECT o.guest_type, p.amount_ore, p.purpose FROM takeaway_orders o JOIN payments p ON p.id = o.payment_id`);
+    const { rows } = await query(
+      `SELECT o.guest_type, p.amount_ore, p.purpose FROM takeaway_orders o JOIN payments p ON p.id = o.payment_id`,
+    );
     expect(rows).toEqual([{ guest_type: 'external', amount_ore: 8000, purpose: 'takeaway' }]);
   });
 
@@ -42,8 +44,16 @@ describe('takeaway-pris', () => {
     expect(declared.body.order.totalOre).toBe(8000);
   });
 
-  it.each([['price', 1], ['amount', 1], ['guestType', 'internal'], ['totalOre', 1]])('%s i body giver 400', async (field, value) => {
-    const res = await ctx.as(USERS.external).post('/api/takeaway/orders').send({ ...orderBody(ctx), [field]: value });
+  it.each([
+    ['price', 1],
+    ['amount', 1],
+    ['guestType', 'internal'],
+    ['totalOre', 1],
+  ])('%s i body giver 400', async (field, value) => {
+    const res = await ctx
+      .as(USERS.external)
+      .post('/api/takeaway/orders')
+      .send({ ...orderBody(ctx), [field]: value });
     expect(res.status).toBe(400);
     expect(res.body.details[0].field).toBe(field);
   });
@@ -69,8 +79,29 @@ describe('takeaway-pris', () => {
 
   it('samme ret to gange og tom kurv giver 400', async () => {
     const id = ctx.data.takeawayProductIds.Sprout;
-    expect((await ctx.as(USERS.external).post('/api/takeaway/orders').send(orderBody(ctx, { lines: [{ productId: id, quantity: 1 }, { productId: id, quantity: 1 }] }))).status).toBe(400);
-    expect((await ctx.as(USERS.external).post('/api/takeaway/orders').send(orderBody(ctx, { lines: [] }))).status).toBe(400);
+    expect(
+      (
+        await ctx
+          .as(USERS.external)
+          .post('/api/takeaway/orders')
+          .send(
+            orderBody(ctx, {
+              lines: [
+                { productId: id, quantity: 1 },
+                { productId: id, quantity: 1 },
+              ],
+            }),
+          )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await ctx
+          .as(USERS.external)
+          .post('/api/takeaway/orders')
+          .send(orderBody(ctx, { lines: [] }))
+      ).status,
+    ).toBe(400);
   });
 
   it('en ret, der ikke udleveres på salgsstedet eller er deaktiveret, giver 409', async () => {
@@ -82,7 +113,10 @@ describe('takeaway-pris', () => {
   });
 
   it('et salgssted uden takeaway giver 404', async () => {
-    const res = await ctx.as(USERS.external).post('/api/takeaway/orders').send(orderBody(ctx, { outletId: ctx.data.outletIds['HUB1/Kayīs'] }));
+    const res = await ctx
+      .as(USERS.external)
+      .post('/api/takeaway/orders')
+      .send(orderBody(ctx, { outletId: ctx.data.outletIds['HUB1/Kayīs'] }));
     expect(res.status).toBe(404);
   });
 });

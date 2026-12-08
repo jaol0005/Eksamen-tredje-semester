@@ -48,7 +48,9 @@ export async function listProductsAdmin() {
   const now = new Date();
   return products.map((p) => {
     const ps = prices.filter((x) => x.product_id === p.id);
-    const current = ps.find((x) => x.guest_type === 'external' && new Date(x.valid_from) <= now && (!x.valid_to || new Date(x.valid_to) > now));
+    const current = ps.find(
+      (x) => x.guest_type === 'external' && new Date(x.valid_from) <= now && (!x.valid_to || new Date(x.valid_to) > now),
+    );
     return {
       id: p.id,
       kind: p.kind,
@@ -63,7 +65,12 @@ export async function listProductsAdmin() {
 
 export async function createProduct({ kind, name, description = '', active = true }) {
   try {
-    const { rows } = await query(`INSERT INTO products (kind, name, description, active) VALUES ($1, $2, $3, $4) RETURNING *`, [kind, name, description, active]);
+    const { rows } = await query(`INSERT INTO products (kind, name, description, active) VALUES ($1, $2, $3, $4) RETURNING *`, [
+      kind,
+      name,
+      description,
+      active,
+    ]);
     return { ...rows[0], priceOre: null, prices: [] };
   } catch (err) {
     if (err.code === '23514') throw errors.badRequest('Produkttypen er ikke tilladt.');

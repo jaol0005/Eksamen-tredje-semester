@@ -2,7 +2,7 @@
 // - Én databasetransaktion pr. fil; samme fil (SHA-256) importeres kun én gang.
 // - Skriver aldrig i payments, lunch_purchases eller takeaway_orders (C5).
 // - PLU 378 = frokost intern (medarbejder), PLU 381 = frokost ekstern (gæst); takeaway-varer
-//   markeres 'takeaway' (når fase 2's migration findes), øvrige varer 'other'.
+//   markeres 'takeaway' med afhentnings-HUB fra varetitlen (HUB ?[123]), øvrige varer 'other'.
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,21 +11,14 @@ import { ExcelExportImportAdapter } from '../../adapters/pos/ExcelExportImportAd
 
 export const LUNCH_PLU = { 378: 'internal', 381: 'external' };
 
-async function supportsTakeaway(client) {
-  const { rows } = await client.query(
-    `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'historical_sales_sales_type_check'`,
-  );
-  return /takeaway/.test(rows[0]?.def ?? '');
-}
-
 function pickupHubCode(name) {
   const m = /HUB ?([123])/i.exec(name);
   return m ? `HUB${m[1]}` : null;
 }
 
-export function classify(item, takeawayEnabled) {
+export function classify(item) {
   if (LUNCH_PLU[item.plu]) return { salesType: 'lunch', guestType: LUNCH_PLU[item.plu] };
-  if (item.takeaway && takeawayEnabled) return { salesType: 'takeaway', guestType: null };
+  if (item.takeaway) return { salesType: 'takeaway', guestType: null };
   return { salesType: 'other', guestType: null };
 }
 
@@ -45,7 +38,6 @@ export async function importFile(filePath, { adapter = new ExcelExportImportAdap
     );
     if (!outlets[0]) throw new Error(`Ukendt salgssted "${data.hubCode} ${data.outletName}" i ${fileName}. Opret det som stamdata først.`);
     const outletId = outlets[0].id;
-    const takeawayEnabled = await supportsTakeaway(client);
     const hubIds = Object.fromEntries((await client.query(`SELECT code, id FROM hubs`)).rows.map((r) => [r.code, r.id]));
 
     const { rows: run } = await client.query(
@@ -57,15 +49,14 @@ export async function importFile(filePath, { adapter = new ExcelExportImportAdap
     let count = 0;
 
     for (const item of data.monthly) {
-      const { salesType, guestType } = classify(item, takeawayEnabled);
+      const { salesType, guestType } = classify(item);
       typeByPlu.set(item.plu, { salesType, guestType });
-      const pickupHubId = salesType === 'takeaway' ? hubIds[pickupHubCode(item.name)] ?? null : null;
-      const cols = takeawayEnabled
-        ? [`import_run_id, outlet_id, period_month, plu_code, item_name, sales_type, guest_type, quantity, amount_ore, pickup_hub_id`, '$1,$2,$3,$4,$5,$6,$7,$8,$9,$10']
-        : [`import_run_id, outlet_id, period_month, plu_code, item_name, sales_type, guest_type, quantity, amount_ore`, '$1,$2,$3,$4,$5,$6,$7,$8,$9'];
-      const params = [runId, outletId, data.periodMonth, item.plu, item.name, salesType, guestType, item.quantity, item.amountOre];
-      if (takeawayEnabled) params.push(pickupHubId);
-      await client.query(`INSERT INTO historical_sales (${cols[0]}) VALUES (${cols[1]})`, params);
+      const pickupHubId = salesType === 'takeaway' ? (hubIds[pickupHubCode(item.name)] ?? null) : null;
+      await client.query(
+        `INSERT INTO historical_sales (import_run_id, outlet_id, period_month, plu_code, item_name, sales_type, guest_type, quantity, amount_ore, pickup_hub_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [runId, outletId, data.periodMonth, item.plu, item.name, salesType, guestType, item.quantity, item.amountOre, pickupHubId],
+      );
       count += 1;
     }
 

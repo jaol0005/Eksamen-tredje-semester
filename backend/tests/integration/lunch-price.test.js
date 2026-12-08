@@ -10,7 +10,10 @@ afterAll(() => ctx.close());
 
 describe('frokostpris', () => {
   it('ny gæst betaler den eksterne pris 6.190 øre', async () => {
-    const reg = await ctx.api().post('/api/auth/register').send({ email: 'ny@example.com', password: 'hemmelig123', name: 'Ny', defaultHubId: ctx.data.hubIds.HUB1 });
+    const reg = await ctx
+      .api()
+      .post('/api/auth/register')
+      .send({ email: 'ny@example.com', password: 'hemmelig123', name: 'Ny', defaultHubId: ctx.data.hubIds.HUB1 });
     const res = await ctx.api().post('/api/lunch/purchases').set('Authorization', `Bearer ${reg.body.token}`).send(lunchBody(ctx));
     expect(res.status).toBe(201);
     expect(res.body.amountOre).toBe(6190);
@@ -29,8 +32,16 @@ describe('frokostpris', () => {
     expect(int.body.items[0].priceOre).toBe(3095);
   });
 
-  it.each([['price', 1], ['amount', 1], ['guestType', 'internal'], ['amountOre', 1]])('%s i body → 400', async (field, value) => {
-    const res = await ctx.as(USERS.external).post('/api/lunch/purchases').send({ ...lunchBody(ctx), [field]: value });
+  it.each([
+    ['price', 1],
+    ['amount', 1],
+    ['guestType', 'internal'],
+    ['amountOre', 1],
+  ])('%s i body → 400', async (field, value) => {
+    const res = await ctx
+      .as(USERS.external)
+      .post('/api/lunch/purchases')
+      .send({ ...lunchBody(ctx), [field]: value });
     expect(res.status).toBe(400);
     expect(res.body.details[0].field).toBe(field);
   });
@@ -42,7 +53,18 @@ describe('frokostpris', () => {
        FROM payments p JOIN outlets o ON o.id = p.outlet_id JOIN hubs h ON h.id = o.hub_id`,
     );
     expect(rows).toEqual([
-      { code: 'HUB1', name: 'Madboderne', guest_type: 'internal', method: 'apple_pay', method_simulated: true, amount_ore: 3095, source: 'app', is_test: true, status: 'confirmed', has_time: true },
+      {
+        code: 'HUB1',
+        name: 'Madboderne',
+        guest_type: 'internal',
+        method: 'apple_pay',
+        method_simulated: true,
+        amount_ore: 3095,
+        source: 'app',
+        is_test: true,
+        status: 'confirmed',
+        has_time: true,
+      },
     ]);
   });
 

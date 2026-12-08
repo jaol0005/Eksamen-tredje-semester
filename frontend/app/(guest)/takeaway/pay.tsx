@@ -21,11 +21,11 @@ export default function TakeawayPay() {
     setBusy(true);
     setError(undefined);
     try {
-      const order = await api<Order>('/takeaway/orders', {
+      const created = await api<{ order: Order; checkoutUrl: string }>('/takeaway/orders', {
         method: 'POST',
         body: { outletId: draft.outletId, pickupAt: draft.pickupAt, paymentMethod: draft.method, lines: cartLines(draft.cart) },
       });
-      window.location.assign(order.checkoutUrl!);
+      window.location.assign(created.checkoutUrl);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);

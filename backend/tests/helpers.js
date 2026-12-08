@@ -21,7 +21,13 @@ export const USERS = {
 
 export function createTestContext(overrides = {}) {
   const cfg = loadConfig({ ...process.env, ...overrides });
-  setPool(createPool({ connectionString: cfg.DATABASE_URL, statementTimeoutMs: cfg.DB_STATEMENT_TIMEOUT_MS, connectTimeoutMs: cfg.DB_CONNECT_TIMEOUT_MS }));
+  setPool(
+    createPool({
+      connectionString: cfg.DATABASE_URL,
+      statementTimeoutMs: cfg.DB_STATEMENT_TIMEOUT_MS,
+      connectTimeoutMs: cfg.DB_CONNECT_TIMEOUT_MS,
+    }),
+  );
   const gateway = new FakePaymentGateway();
   const mailSender = new MemoryMailSender();
   const { app, paymentService, modules } = createApp({ cfg, gateway, mailSender });

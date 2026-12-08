@@ -4,7 +4,9 @@ import { authenticate, requireRole } from '../../middleware/auth.js';
 import { validate, idParams } from '../../middleware/validate.js';
 import * as svc from './locations.service.js';
 
-const hubInput = z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(100), active: z.boolean() }).strict();
+const hubInput = z
+  .object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(100), active: z.boolean() })
+  .strict();
 const outletInput = z.object({ hubId: z.uuid(), name: z.string().trim().min(1).max(100), active: z.boolean() }).strict();
 
 export function locationRoutes() {

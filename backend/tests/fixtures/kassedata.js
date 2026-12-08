@@ -12,7 +12,14 @@ export async function buildExportFile({
     ['381', 'GÆST / guest', 2, 'STK', 123.8],
     ['379', 'Morgenmad / breakfast', 3, 'STK', 30],
   ],
-  daily = { header: ['01-09-2026', '02-09-2026'], rows: [['378 FROKOST / lunch', 6, 4], ['381 GÆST / guest', 2, null], ['379 Morgenmad / breakfast', null, 3]] },
+  daily = {
+    header: ['01-09-2026', '02-09-2026'],
+    rows: [
+      ['378 FROKOST / lunch', 6, 4],
+      ['381 GÆST / guest', 2, null],
+      ['379 Morgenmad / breakfast', null, 3],
+    ],
+  },
   takeaway = null,
   quarters = { '11:00': 4, '11:15': 5, '11:30': 9, '12:00': 1 },
   dir,

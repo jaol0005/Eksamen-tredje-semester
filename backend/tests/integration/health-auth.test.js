@@ -29,20 +29,34 @@ describe('health og docs', () => {
 describe('login og profil', () => {
   it('registrering giver en ekstern gæst med standard-HUB', async () => {
     const hubId = ctx.data.hubIds.HUB2;
-    const res = await ctx.api().post('/api/auth/register').send({ email: 'ny@example.com', password: 'hemmelig123', name: 'Ny Gæst', defaultHubId: hubId });
+    const res = await ctx
+      .api()
+      .post('/api/auth/register')
+      .send({ email: 'ny@example.com', password: 'hemmelig123', name: 'Ny Gæst', defaultHubId: hubId });
     expect(res.status).toBe(201);
-    expect(res.body.user).toMatchObject({ role: 'guest', confirmedGuestType: 'external', declaredGuestType: 'external', defaultHubId: hubId });
+    expect(res.body.user).toMatchObject({
+      role: 'guest',
+      confirmedGuestType: 'external',
+      declaredGuestType: 'external',
+      defaultHubId: hubId,
+    });
     expect(res.body.token).toBeTruthy();
     expect(res.body.user.passwordHash).toBeUndefined();
   });
 
   it('registrering med samme mail giver 409', async () => {
-    const res = await ctx.api().post('/api/auth/register').send({ email: USERS.external, password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1 });
+    const res = await ctx
+      .api()
+      .post('/api/auth/register')
+      .send({ email: USERS.external, password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1 });
     expect(res.status).toBe(409);
   });
 
   it('registrering kan ikke sætte rolle eller gæstetype', async () => {
-    const res = await ctx.api().post('/api/auth/register').send({ email: 'x2@example.com', password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1, role: 'admin' });
+    const res = await ctx
+      .api()
+      .post('/api/auth/register')
+      .send({ email: 'x2@example.com', password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1, role: 'admin' });
     expect(res.status).toBe(400);
     expect(res.body.details[0].field).toBe('role');
   });
