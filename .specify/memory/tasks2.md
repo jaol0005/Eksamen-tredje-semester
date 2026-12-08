@@ -253,3 +253,15 @@ T038 (guest)/takeaway/time.tsx
 
 Med aflevering 16/12 kl. 12 bør MVP være klar senest 11/12, så 12.–14/12 kan bruges på US3–US5,
 k6 og demoen på iPhone.
+
+---
+
+## Phase 9: Convergence
+
+Tilføjet af `/speckit-converge` 2026-12-08. Den åbne T067 (Nets-demo) gælder stadig og er ikke
+gentaget her. Numrene fortsætter efter T069.
+
+- [ ] T070 CRITICAL: Udfyld afsnittet "Egne ændringer" i `docs/prompts/2026-12-07-specify-fase2.md` og `docs/prompts/2026-12-07-plan-tasks-fase2.md` med det, gruppen selv har rettet, valgt fra eller tilføjet (skal skrives af gruppen) per Constitution 12 (partial)
+- [ ] T071 Migration `backend/migrations/006_reporting_takeaway_details.js`: udvid `reporting.v_sales` med `ordered_at_local`, `pickup_at_local` og `status` (fx Udleveret, Ikke afhentet, Betalt; "Ukendt" for historiske data) som i data-model.md, og tilføj `reporting.v_takeaway_lines` med én række pr. ret (bestilling, HUB, salgssted, gæstetype, produkt, antal, beløb i øre, status); `GRANT SELECT` til `tableau_reader`; test først i `backend/tests/integration/reporting-view.test.js`, at en "Ikke afhentet" og en "Udleveret" bestilling kan skelnes, og at linjerne summerer til bestillingens beløb; opdatér `docs/tableau/README.md` per FR-021, FR-026, FR-028, SC-006, US5/AC1 (partial)
+- [ ] T072 Vis kun dagens visuelle udtryk på en ordrebekræftelse, hvis afhentningsdagen er i dag (dansk tid), så en bestilling fra en tidligere dag ikke ligner en fra i dag; ret `toOrderDto` i `backend/src/modules/takeaway/takeaway.service.js` og teksten i `frontend/app/(guest)/takeaway/[orderId].tsx`; test i `backend/tests/integration/takeaway-payment.test.js` per FR-014, Constitution 3 (partial)
+- [ ] T073 Lad gæsten springe trin 2 over: vis det forudvalgte første ledige afhentningstidspunkt på menusiden `frontend/app/(guest)/takeaway/index.tsx` med en knap direkte til betaling og et link til at ændre tiden; opdatér trintællingen i `.specify/quickstart2.md` per FR-007, SC-001 (partial)

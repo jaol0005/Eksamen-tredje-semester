@@ -266,3 +266,13 @@ T035 (guest)/lunch/pay.tsx + return.tsx
 
 Kernen (T001–T024) bør være færdig 9/12, så fase 1's MVP og fase 2's MVP kan være klar senest
 11/12. 12.–14/12 bruges på US3–US5, k6 og demoen på iPhone; 15/12 på frisk kloning og README.
+
+---
+
+## Phase 9: Convergence
+
+Tilføjet af `/speckit-converge` 2026-12-08. Åbne tasks fra før (T017, T060 og T064) gælder stadig
+og er ikke gentaget her.
+
+- [ ] T068 CRITICAL: Udfyld afsnittet "Egne ændringer" i `docs/prompts/2026-12-04-specify-fase1.md`, `docs/prompts/2026-12-07-plan-tasks-fase1.md` og `docs/prompts/2026-12-08-implement.md`, og tilføj afsnittet i `docs/prompts/2026-12-04-constitution.md`, med det, gruppen selv har rettet, valgt fra eller tilføjet (skal skrives af gruppen) per Constitution 12 (partial)
+- [ ] T069 Skriv testrapporten `docs/test/testrapport.md` med én række pr. testpunkt i constitution princip 11 (verificering hos Nets, afventende/afviste/annullerede betalinger, manglende svar, gentagne og samtidige bekræftelser, intern/ekstern pris og forsøg på at sende pris eller gæstetype, 401/403 og øvrige fejlkoder, import og adskillelse af kilder), hvilke testfiler der dækker det, og resultatet af seneste kørsel for begge faser; henvis til k6-rapporterne per Constitution 11, SC-003 (partial)
