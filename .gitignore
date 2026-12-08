@@ -1,0 +1,24 @@
+# Secrets (C7): kun .env.example ligger i git
+.env
+.env.*
+!.env.example
+
+# Afhængigheder og builds
+node_modules/
+dist/
+build/
+coverage/
+.expo/
+web-build/
+*.log
+
+# Kassedata er Madkastellets egne tal og ligger ikke i git
+data/kassedata/*.xlsx
+
+# System
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/

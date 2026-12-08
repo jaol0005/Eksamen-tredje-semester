@@ -1,0 +1,255 @@
+---
+description: "Task list for fase 2 – takeaway"
+---
+
+# Tasks: Fase 2 – Takeaway med forudbetaling og afhentningstidspunkt
+
+**Input**: Design documents from `.specify/memory/` (fase 2-filerne)
+
+**Prerequisites**: [plan2.md](./plan2.md), [spec2.md](./spec2.md), [research.md](../research.md),
+[data-model.md](../data-model.md), [quickstart2.md](../quickstart2.md),
+[contracts/openapi-takeaway.yaml](./contracts/openapi-takeaway.yaml); fra fase 1: [plan.md](./plan.md)
+(afsnittet "Fælles kerne og fase 2"), [tasks.md](./tasks.md) og
+[contracts/openapi-core.yaml](./contracts/openapi-core.yaml)
+
+**Tests**: Med. Constitution princip 11 kræver automatiske tests for betalingsreglerne, og
+princip 2, 5 og 7 beskriver dem. Testene skrives før implementeringen i hver historie og skal
+fejle først.
+
+**Sporbarhed (C1)**: Hver task nævner det FR, den løser. Tasks uden FR er infrastruktur, som et
+FR eller et princip kræver.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Kan laves parallelt (andre filer, ingen afhængighed af ufærdige tasks)
+- **[Story]**: US1–US5 fra spec2.md
+- **Fase 1 T0xx**: En task i fase 1's [tasks.md](./tasks.md). Fase 1 ejer den fælles kerne
+  (markeret [Kerne] dér), og tasks2 bygger den ikke igen.
+
+## Path Conventions
+
+Webapplikation: `backend/src/`, `backend/tests/`, `backend/migrations/`, `frontend/app/`,
+`load/k6/` (se plan2.md).
+
+---
+
+## Phase 1–2: Setup og Foundational (fra fase 1)
+
+**Purpose**: Den fælles kerne bygges kun i fase 1. Fase 2 har derfor ingen egne Setup- eller
+Foundational-tasks; T001–T024 er udgået og erstattet af fase 1's [Kerne]-tasks nedenfor.
+Numrene T025–T069 i fase 2 er bevaret, så henvisningerne i plan.md stadig passer.
+
+**⚠️ CRITICAL**: Ingen takeaway-historie kan begynde, før de fase 1-tasks, historien kræver, er færdige.
+
+| Fælles del | Fase 1 tasks | Kræves af fase 2 |
+|---|---|---|
+| Setup: mapper, package.json, Expo, Compose med healthchecks og timeouts i `.env.example`, lint | T001–T005 | Alle historier |
+| Config og db med `statement_timeout`, time, money | T006–T008 | Alle historier |
+| Kernemigration `001_core.js` (users, lessees, hubs, outlets, products, prices, payments, staff_outlets) | T009 | Alle historier |
+| Auth (401/403), fejlformat, validering med zod `strict()` | T010, T011 | Alle historier |
+| `app.js`, Swagger UI, `/api/health`, logning uden tokens | T012 | Alle historier |
+| Profil og login (`/api/auth/register`, `/api/auth/login`, `/api/me`) | T013, T023 | US1 |
+| Standard-HUB og gæstetype: `PATCH /api/me`, mailbekræftelse, admin-bekræftelse med `POST /api/admin/users/{id}/guest-type` | T047, T048, T053 | US1 (intern pris i T026) |
+| HUB'er og salgssteder: `GET /api/hubs`, `GET /api/outlets`; admin-CRUD | T014, T051 | US1, US4 |
+| Produkter og priser: `GET /api/products?kind=`, `catalog.priceFor()`; admin-routes for produkter og priser | T024, T052 | US1, US4 |
+| Betalingsadapter, Nets, `PaymentService` (inkl. annullering/refundering ved afvist hook), webhook, job for afventende betalinger | T016–T020 | US1, US3 |
+| Betalingstest (verify, timeout fra Nets og database, samtidighed) | T015 | US1 |
+| Seed (HUB1–3, salgssteder, testbrugere), frontend-klient | T021, T022 | Alle historier |
+| Dagens visuelle udtryk | T039, T041 | T040 |
+| Import (`historical_sales` med `sales_type`), reporting-skema, `tableau_reader` | T055–T059 | US5 |
+
+**Checkpoint**: Fase 1's T001–T024 er færdige (plus T047, T048 og T053 for intern pris); takeaway
+US1 kan starte.
+
+---
+
+## Phase 3: User Story 1 – Gæsten bestiller og betaler takeaway (Priority: P1) 🎯 MVP
+
+**Goal**: Gæsten kan bestille en eller flere retter til et afhentningstidspunkt, betale via Nets
+og se en ordrebekræftelse.
+
+**Independent Test**: Bestil 2 retter til et tidspunkt i dag, betal med testkort → bekræftelse;
+afvis/annullér → ingen betalt bestilling.
+
+### Tests for User Story 1 ⚠️
+
+- [X] T025 [P] [US1] Kontrakttest af `POST /api/takeaway/orders`, `GET /api/takeaway/menu`, `GET /api/takeaway/slots`, `POST /api/takeaway/orders/{id}/verify` mod `contracts/openapi-takeaway.yaml` i `backend/tests/contract/takeaway-guest.test.js`
+- [X] T026 [P] [US1] Integrationstest af pris: ekstern/intern/ikke bekræftet intern; `price`/`guestType` i body → 400; mere end 20 stk. i alt → 400 i `backend/tests/integration/takeaway-price.test.js` (FR-004, FR-008, SC-008)
+- [X] T027 [P] [US1] Integrationstest af tidspunkter: passeret, efter frist, uden for horisont, ikke et interval, lukket dag; sommer/vintertid i `backend/tests/integration/takeaway-slots.test.js` (FR-005, FR-006, FR-027)
+- [X] T028 [P] [US1] Integrationstest af betaling: godkendt → `paid`; afvist/annulleret → `failed`; afventende/timeout → `pending_payment`; gentagne og samtidige bekræftelser → én bestilling; sen bekræftelse af en bestilling, der allerede er `failed` → annullering/refundering hos (fake) Nets og ingen `paid`; fejl midt i bekræftelsen ruller tilbage i `backend/tests/integration/takeaway-payment.test.js` (FR-009, FR-010, FR-011, FR-012, SC-002)
+- [X] T029 [P] [US1] Integrationstest af 401/403 for gæsteendpoints og adgang til andres bestillinger i `backend/tests/integration/takeaway-auth.test.js` (FR-030)
+
+### Implementation for User Story 1
+
+- [X] T030 [US1] Migration `backend/migrations/004_takeaway.js` (efter fase 1's 001–003): `takeaway` som tilladt værdi i `products.kind`, `product_outlets`, `takeaway_settings`, `takeaway_orders` (UNIQUE `payment_id` og (`outlet_id`, `pickup_date`, `daily_number`)), `takeaway_order_lines` (data-model.md)
+- [X] T031 [P] [US1] Opret `backend/src/modules/takeaway/slots.js`: ledige tidspunkter og validering ud fra `takeaway_settings` i dansk tid (FR-005, FR-006, research.md R4)
+- [X] T032 [P] [US1] Opret `backend/src/modules/takeaway/order-number.js`: næste `daily_number` i transaktionen og formatet "T-042" (FR-014, R6)
+- [X] T033 [US1] Opret `backend/src/modules/takeaway/takeaway.service.js`: `getMenu()`, `createOrder()` (validering af retter/salgssted, serverpris via `catalog.priceFor()` (fase 1 T024) ud fra bekræftet gæstetype, linjer, betaling via `PaymentService.start()` med `purpose = 'takeaway'`), `onPaymentConfirmed()` → `paid` og `onPaymentFailed()` → `failed` (FR-003, FR-004, FR-008, FR-009–FR-012)
+- [X] T034 [US1] Opret `backend/src/modules/takeaway/guest.routes.js` med outlets (kun salgssteder med afhentningsopsætning), menu, slots, orders, orders/mine, orders/{id}, orders/{id}/verify og zod-skemaer (FR-003–FR-015)
+- [X] T035 [US1] Flet `contracts/openapi-takeaway.yaml` ind i `backend/openapi.yaml` ved siden af `openapi-core.yaml` (fase 1 T032). Takeaway-kontrakten tilføjer kun nye paths og definerer ikke `/admin/products`, `/admin/prices` eller webhooket igen (FR-032, C8)
+- [X] T036 [US1] Udvid `backend/seed/index.js` med takeaway-retterne fra kassedataene, priser (4.000 øre for alle retter inkl. *Dagens kage* og for begge gæstetyper), `product_outlets` og `takeaway_settings` for HUB1–3 (spec Assumptions, C10)
+- [X] T037 [P] [US1] Opret `frontend/app/(guest)/takeaway/index.tsx`: valg af HUB og afhentningssted (standard-HUB forvalgt), menu og kurv med antal (trin 1) (FR-003, FR-004, FR-005)
+- [X] T038 [P] [US1] Opret `frontend/app/(guest)/takeaway/time.tsx`: dag og tidspunkt med første ledige forvalgt (trin 2) (FR-005, FR-007)
+- [X] T039 [US1] Opret `frontend/app/(guest)/takeaway/pay.tsx`: betalingsmetode, "Betal" → Nets' side, retur → `verify`, visning af "afventer" (trin 3–4) (FR-007, FR-009, FR-010)
+- [X] T040 [US1] Opret `frontend/app/(guest)/takeaway/[orderId].tsx`: ordrebekræftelse med "Testbetaling", T-nummer, retter, beløb, sted, tid og dagens visuelle udtryk fra fase 1 (`DailyThemePattern`, fase 1 T039 og T041) (FR-013, FR-014, C3)
+- [X] T041 [US1] Opret `frontend/app/(guest)/takeaway/mine.tsx`: kommende og tidligere bestillinger med status, inkl. "Ikke gennemført" for afviste og annullerede betalinger (FR-015)
+- [X] T042 [US1] Tæl trinene i flowet og notér resultatet i `.specify/quickstart2.md` (SC-001)
+
+**Checkpoint**: US1 kan demonstreres alene mod Nets testmiljø.
+
+---
+
+## Phase 4: User Story 2 – Køkkenet ser betalte bestillinger (Priority: P1)
+
+**Goal**: Personalet ser kun betalte bestillinger for deres salgssted og dag samt en
+produktionsliste.
+
+**Independent Test**: To betalte og én afvist bestilling → kun de to vises, og summen pr. ret er
+rigtig.
+
+### Tests for User Story 2 ⚠️
+
+- [X] T043 [P] [US2] Kontrakttest af `GET /api/staff/takeaway/orders` og `/production` i `backend/tests/contract/takeaway-staff.test.js`
+- [X] T044 [P] [US2] Integrationstest: kun `paid`/`ready`/`handed_out`/`not_collected` vises; sortering; produktionsliste = sum af betalte; staff for andet salgssted → 403; gæst → 403; ETag/304 i `backend/tests/integration/takeaway-staff-list.test.js` (FR-017, FR-018, FR-022, SC-004)
+
+### Implementation for User Story 2
+
+- [X] T045 [US2] Tilføj `listForStaff()` og `production()` i `backend/src/modules/takeaway/takeaway.service.js` (FR-017, FR-018)
+- [X] T046 [US2] Opret `backend/src/modules/takeaway/staff.routes.js` med rollekontrol og `staff_outlets`-tjek samt ETag (FR-019, FR-022)
+- [X] T047 [US2] Udvid seed med en personalekonto pr. HUB i `staff_outlets` (C10)
+- [X] T048 [P] [US2] Opret `frontend/app/(staff)/takeaway/index.tsx`: oversigt pr. salgssted og dag, polling hvert 10. s, tablet-layout; komponenttest med falske timere viser, at en ny betalt bestilling vises inden for 30 s (FR-017, FR-019, FR-031, SC-003, research.md R5)
+- [X] T049 [P] [US2] Opret `frontend/app/(staff)/takeaway/production.tsx`: antal pr. ret for dagen og pr. tidspunkt, valg af kommende dag (FR-018)
+
+**Checkpoint**: MVP (US1 + US2) er færdig.
+
+---
+
+## Phase 5: User Story 3 – Klar og udleveret (Priority: P2)
+
+**Goal**: Personalet markerer klar og udleveret; ikke hentede bestillinger bliver "Ikke afhentet".
+
+**Independent Test**: Klar → udleveret; nyt "udleveret" → 409; job sætter gamle betalte
+bestillinger til `not_collected`.
+
+### Tests for User Story 3 ⚠️
+
+- [X] T050 [P] [US3] Integrationstest: `ready`, `handed-out`, dobbelt og samtidig `handed-out` → én udlevering og 409 i `backend/tests/integration/takeaway-status.test.js` (FR-020)
+- [X] T051 [P] [US3] Integrationstest af jobbet: `paid`/`ready` efter dagens afhentningstid → `not_collected`; en takeaway-betaling, som fase 1's job (T020) annullerer efter 15 min, giver bestillingen status `failed`; idempotent ved to kørsler i `backend/tests/integration/takeaway-expiry.test.js` (FR-021, R6)
+
+### Implementation for User Story 3
+
+- [X] T052 [US3] Tilføj `markReady()` og `markHandedOut()` med betinget `UPDATE` i `backend/src/modules/takeaway/takeaway.service.js` og routes i `staff.routes.js` (FR-020)
+- [X] T053 [US3] Opret `backend/src/modules/takeaway/expiry-job.js`, der kun sætter `paid`/`ready`-bestillinger efter dagens afhentningstid til `not_collected`, og start det fra `backend/src/server.js` hvert 5. minut. Afventende betalinger håndteres af fase 1's job (T020) via `onPaymentFailed()` (FR-021, R6)
+- [X] T054 [US3] Tilføj knapperne "Klar" og "Udleveret" og søgning på T-nummer/navn i `frontend/app/(staff)/takeaway/index.tsx` (FR-016, FR-020)
+- [X] T055 [US3] Vis status "Klar til afhentning", "Udleveret" og "Ikke afhentet" i `frontend/app/(guest)/takeaway/mine.tsx` og `[orderId].tsx` (FR-015)
+
+**Checkpoint**: US1–US3 virker hver for sig.
+
+---
+
+## Phase 6: User Story 4 – Admin vedligeholder menu, priser og tider (Priority: P3)
+
+**Goal**: Admin ændrer takeaway-retter, priser og afhentningsopsætning uden udvikler.
+
+**Independent Test**: Deaktivér en ret og ændr HUB3's tider → næste bestilling bruger dem;
+betalte bestillinger er uændrede.
+
+### Tests for User Story 4 ⚠️
+
+- [X] T056 [P] [US4] Integrationstest: produkt/pris/indstillinger som admin; gæst og staff → 403; prisændring ændrer ikke betalte linjer; deaktiveret ret i kurv → 409 i `backend/tests/integration/takeaway-admin.test.js` (FR-023, FR-024)
+
+### Implementation for User Story 4
+
+- [X] T057 [US4] Tilføj `PUT /api/admin/products/{productId}/outlets` (rækker i `product_outlets`) i `backend/src/modules/takeaway/admin.routes.js`. Takeaway-retter og deres priser oprettes med fase 1's admin-routes (T052) med `kind = 'takeaway'` (FR-023)
+- [X] T058 [US4] Opret `PUT /api/admin/outlets/{id}/takeaway-settings` i `backend/src/modules/takeaway/admin.routes.js` med validering (start < slut, interval 5–60) (FR-024)
+- [X] T059 [P] [US4] Opret `frontend/app/(admin)/takeaway-products.tsx` og `frontend/app/(admin)/takeaway-settings.tsx` (FR-023, FR-024, FR-025)
+
+---
+
+## Phase 7: User Story 5 – Takeaway i datagrundlaget til Tableau (Priority: P3)
+
+**Goal**: Takeaway fra appen og fra kassedata kan ses pr. HUB og gæstetype i Tableau.
+
+**Independent Test**: Testbestillinger + import af september → udtrækket viser takeaway med HUB;
+september afstemmer 1.128 stk. / 45.100 kr.
+
+### Tests for User Story 5 ⚠️
+
+- [X] T060 [P] [US5] Integrationstest af import: takeaway-linjer markeres `takeaway`, HUB udledes af varetitel ellers NULL, september = 1128 stk. og 4.510.000 øre, gentaget import giver ingen dubletter, appdata ændres ikke i `backend/tests/integration/import-takeaway.test.js` (FR-029, SC-007)
+- [X] T061 [P] [US5] Integrationstest: `reporting.v_sales` indeholder appens takeaway med alle felter; `tableau_reader` kan ikke skrive i `backend/tests/integration/reporting-view.test.js` (FR-026, FR-028, SC-006)
+
+### Implementation for User Story 5
+
+- [X] T062 [US5] Migration `backend/migrations/005_reporting_takeaway.js`: `takeaway` som tilladt værdi i `historical_sales.sales_type` (kolonnen oprettes af fase 1 T057), ny kolonne `pickup_hub_id`; genskab `reporting.v_sales` med takeaway-rækker; `GRANT SELECT` til `tableau_reader` (FR-026, FR-028)
+- [X] T063 [US5] Udvid fase 1's import (`ExcelExportImportAdapter` og `import.service.js`, T058 og T059) til at læse arket *PLU rapport Take Away Specialities* og udlede HUB med `HUB ?([123])` (FR-029, research.md R8)
+
+---
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+- [X] T064 [P] Opret `load/k6/takeaway.js` (30 iterationer/min i 5 min, p95 < 2000 ms) og kør den; gem rapporten i `docs/test/k6-takeaway.md` (SC-005, C4)
+- [X] T065 [P] Gennemgå alle danske fejlbeskeder for takeaway: hvad gik galt, og hvad gør brugeren nu (FR-031, C4)
+- [X] T066 [P] Gennemgå logs fra et testforløb for tokens og personoplysninger (C7)
+- [ ] T067 Gennemfør demoforløbet i `.specify/quickstart2.md` mod Nets testmiljø på iPhone og tablet på fremvisningsnetværket; dokumentér resultatet og tabellen for kort/Apple Pay/MobilePay i `docs/test/nets-demo.md`, inkl. tiden fra betaling til visning i køkkenet (SC-003, C2, C10, C11, research.md R2)
+- [X] T068 Opdatér `README.md` med takeaway-demoforløb og opsætning af Nets-nøgler (C10)
+- [X] T069 Tilføj promptlog `docs/prompts/2026-12-07-plan-tasks-fase2.md` og opdatér spec/plan/tasks, hvis noget er ændret undervejs (C12)
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Fase 1's kerne-tasks** (se Phase 1–2) → takeaway-historierne.
+- **US1** er forudsætning for **US2** (der skal være betalte bestillinger at vise) og **US3**.
+- **US4** kan laves parallelt med US2/US3 efter T030 (tabellerne).
+- **US4** kræver også fase 1 T051 og T052.
+- **US5** kræver T030 samt fase 1's import og reporting (T055–T059).
+- **Polish** efter de ønskede historier.
+
+### Within Each User Story
+
+- Tests skrives og fejler før implementering.
+- Migration → service → routes → frontend.
+
+### Parallel Opportunities
+
+- Alle tests markeret [P] i en historie kan skrives samtidigt.
+- Frontend-tasks (T037/T038, T048/T049) kan laves parallelt med backend, når kontrakten (T035) er
+  flettet, fordi kontrakten er aftalen mellem dem (C8).
+- Med 5 i gruppen: én på US1-backend, én på US1-frontend, én på US2, én på US4, én på US5.
+
+## Parallel Example: User Story 1
+
+```bash
+# Tests samtidigt:
+T026 takeaway-price.test.js
+T027 takeaway-slots.test.js
+T028 takeaway-payment.test.js
+T029 takeaway-auth.test.js
+
+# Når T030 og T033 er færdige, frontend samtidigt:
+T037 (guest)/takeaway/index.tsx
+T038 (guest)/takeaway/time.tsx
+```
+
+## Implementation Strategy
+
+### MVP First (US1 + US2)
+
+1. Fase 1's kerne-tasks (Phase 1–2-tabellen).
+2. US1 → validér mod Nets testmiljø med testkort.
+3. US2 → validér, at køkkenet kun ser betalte bestillinger.
+4. **Stop og demonstrér** (`quickstart2.md`, afsnit 3, punkt 1–5).
+
+### Incremental Delivery
+
+1. MVP (US1 + US2).
+2. + US3 (status og "Ikke afhentet").
+3. + US4 (admin) og US5 (Tableau) parallelt.
+4. Polish: k6, demo, README.
+
+### Tidsplan frem mod 16/12
+
+Med aflevering 16/12 kl. 12 bør MVP være klar senest 11/12, så 12.–14/12 kan bruges på US3–US5,
+k6 og demoen på iPhone.
