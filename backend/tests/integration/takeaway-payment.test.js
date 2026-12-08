@@ -24,6 +24,16 @@ describe('takeaway-betaling', () => {
     expect(await orderStatus(order.id)).toEqual({ status: 'paid', payment_status: 'confirmed' });
   });
 
+  it('betalt bestilling viser dagens visuelle udtryk (fase 1); afventende og afviste gør ikke', async () => {
+    const paid = await placeOrder(ctx, USERS.external);
+    expect(paid.verified.body.theme).toMatchObject({ date: '2026-12-14', symbol: expect.any(String) });
+    expect(paid.verified.body.theme.colors).toHaveLength(3);
+    const pending = await placeOrder(ctx, USERS.external, { outcome: 'pending' });
+    expect(pending.verified.body.theme).toBeNull();
+    const declined = await placeOrder(ctx, USERS.external, { outcome: 'declined' });
+    expect(declined.verified.body.theme).toBeNull();
+  });
+
   it('ordrenumre er fortløbende pr. salgssted og dag', async () => {
     const a = await placeOrder(ctx, USERS.external);
     const b = await placeOrder(ctx, USERS.internal);

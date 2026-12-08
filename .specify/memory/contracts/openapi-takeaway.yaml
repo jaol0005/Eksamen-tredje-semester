@@ -335,6 +335,18 @@ components:
         failureReason: { type: [string, 'null'], description: Årsag, når status er failed (declined, cancelled, expired, …) }
         lines: { type: array, items: { $ref: '#/components/schemas/OrderLine' } }
         createdAt: { type: string, format: date-time }
+        theme:
+          description: >-
+            Dagens visuelle udtryk fra fase 1 (farver, symbol, mønster), så skærmbilleder fra
+            andre dage kan afsløres. Kun når status er paid, ready eller handed_out; ellers null.
+          oneOf:
+            - type: object
+              properties:
+                date: { type: string, format: date }
+                colors: { type: array, items: { type: string }, minItems: 3, maxItems: 3 }
+                symbol: { type: string }
+                patternSeed: { type: integer }
+            - type: "null"
     StaffOrder:
       allOf:
         - $ref: '#/components/schemas/Order'

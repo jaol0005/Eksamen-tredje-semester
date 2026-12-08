@@ -8,6 +8,12 @@ import { GatewayTimeoutError } from '../../adapters/payment-gateway/PaymentGatew
 import { PaymentHookRejected } from '../payments/payment.service.js';
 import { availableSlots, validatePickup } from './slots.js';
 import { formatOrderNumber, nextDailyNumber } from './order-number.js';
+import { config } from '../../config.js';
+import { danishDate } from '../../lib/time.js';
+import { dailyTheme } from '../../lib/daily-theme.js';
+
+// Statusser, hvor bestillingen er betalt; kun de viser dagens visuelle udtryk fra fase 1 (C3).
+const THEMED_STATUSES = ['paid', 'ready', 'handed_out'];
 
 export const MAX_ITEMS_PER_ORDER = 20; // spec2 Assumptions
 export const STAFF_STATUSES = ['paid', 'ready', 'handed_out', 'not_collected'];
@@ -53,6 +59,7 @@ function toOrderDto(r, lines = [], { staff = false } = {}) {
     failureReason: r.status === 'failed' ? r.failure_reason : null,
     lines,
     createdAt: new Date(r.created_at).toISOString(),
+    theme: THEMED_STATUSES.includes(r.status) ? dailyTheme(danishDate(), config().DAILY_THEME_SECRET) : null,
   };
   if (staff) dto.guestName = r.guest_name;
   return dto;
