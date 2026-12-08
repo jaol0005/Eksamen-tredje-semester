@@ -193,3 +193,9 @@ Nets-referencen er betalingens id; `payments` har også `checkout_url` og `charg
 verificerer hos Nets før annullering; en testgateway (`PAYMENT_GATEWAY=fake`) bruges til tests og
 offline demo; frontendens personale- og adminsider ligger i `app/staff/` og `app/admin/`, og
 animationerne bruger React Natives `Animated` i stedet for `react-native-reanimated`.
+
+Efter converge (2026-12-08): `reporting.v_sales` har fået kolonnerne `ordered_at_local`,
+`pickup_at_local`, `status` og `status_label` (migration `006_reporting_takeaway_details.js`), og
+det nye view `reporting.v_takeaway_lines` har én række pr. ret. Menusiden forvælger det første
+ledige afhentningstidspunkt, så gæsten kan gå direkte til betaling (3 trin), og dagens visuelle
+udtryk vises kun på ordrebekræftelsen på afhentningsdagen.

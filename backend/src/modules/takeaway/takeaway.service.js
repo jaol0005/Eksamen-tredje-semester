@@ -12,8 +12,18 @@ import { config } from '../../config.js';
 import { danishDate } from '../../lib/time.js';
 import { dailyTheme } from '../../lib/daily-theme.js';
 
-// Statusser, hvor bestillingen er betalt; kun de viser dagens visuelle udtryk fra fase 1 (C3).
+// Statusser, hvor bestillingen er betalt; kun de kan vise dagens visuelle udtryk fra fase 1 (C3).
 const THEMED_STATUSES = ['paid', 'ready', 'handed_out'];
+
+/**
+ * Dagens visuelle udtryk vises kun på afhentningsdagen (dansk tid), så en bekræftelse fra en
+ * tidligere dag ikke ligner en fra i dag (C3, FR-014).
+ */
+function themeFor(r) {
+  const today = danishDate();
+  if (!THEMED_STATUSES.includes(r.status) || r.pickup_date !== today) return null;
+  return dailyTheme(today, config().DAILY_THEME_SECRET);
+}
 
 export const MAX_ITEMS_PER_ORDER = 20; // spec2 Assumptions
 export const STAFF_STATUSES = ['paid', 'ready', 'handed_out', 'not_collected'];
@@ -38,15 +48,13 @@ async function linesFor(orderIds) {
   const map = new Map();
   for (const r of rows) {
     if (!map.has(r.order_id)) map.set(r.order_id, []);
-    map
-      .get(r.order_id)
-      .push({
-        productId: r.product_id,
-        name: r.name,
-        quantity: r.quantity,
-        unitPriceOre: r.unit_price_ore,
-        lineTotalOre: r.line_total_ore,
-      });
+    map.get(r.order_id).push({
+      productId: r.product_id,
+      name: r.name,
+      quantity: r.quantity,
+      unitPriceOre: r.unit_price_ore,
+      lineTotalOre: r.line_total_ore,
+    });
   }
   return map;
 }
@@ -67,7 +75,7 @@ function toOrderDto(r, lines = [], { staff = false } = {}) {
     failureReason: r.status === 'failed' ? r.failure_reason : null,
     lines,
     createdAt: new Date(r.created_at).toISOString(),
-    theme: THEMED_STATUSES.includes(r.status) ? dailyTheme(danishDate(), config().DAILY_THEME_SECRET) : null,
+    theme: themeFor(r),
   };
   if (staff) dto.guestName = r.guest_name;
   return dto;

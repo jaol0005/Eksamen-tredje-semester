@@ -58,6 +58,67 @@ describe('reporting-skemaet', () => {
     });
   });
 
+  it('v_sales har bestillingstid, afhentningstid og status, så Ikke afhentet kan skelnes fra Udleveret (fase 2 T071)', async () => {
+    freezeTime();
+    let a, b;
+    try {
+      a = await placeOrder(ctx, USERS.external);
+      b = await placeOrder(ctx, USERS.external);
+    } finally {
+      vi.useRealTimers();
+    }
+    await query(`UPDATE takeaway_orders SET status = 'handed_out', handed_out_at = now() WHERE id = $1`, [a.order.id]);
+    await query(`UPDATE takeaway_orders SET status = 'not_collected', closed_at = now() WHERE id = $1`, [b.order.id]);
+    const { rows } = await query(
+      `SELECT status, status_label, ordered_at_local IS NOT NULL AS has_ordered, to_char(pickup_at_local, 'YYYY-MM-DD HH24:MI') AS pickup
+       FROM reporting.v_sales WHERE source = 'App' AND sales_type = 'takeaway' ORDER BY status`,
+    );
+    expect(rows).toEqual([
+      { status: 'handed_out', status_label: 'Udleveret', has_ordered: true, pickup: '2026-12-14 15:30' },
+      { status: 'not_collected', status_label: 'Ikke afhentet', has_ordered: true, pickup: '2026-12-14 15:30' },
+    ]);
+  });
+
+  it('v_sales giver frokost status Betalt og historiske data status Ukendt (fase 2 T071)', async () => {
+    await confirmedLunch('HUB1/Kantinen');
+    await importFile(await buildExportFile());
+    const { rows } = await query(
+      `SELECT DISTINCT source, sales_type, status_label, pickup_at_local IS NULL AS no_pickup FROM reporting.v_sales
+       WHERE sales_type = 'lunch' ORDER BY source`,
+    );
+    expect(rows).toEqual([
+      { source: 'App', sales_type: 'lunch', status_label: 'Betalt', no_pickup: true },
+      { source: 'Historisk import', sales_type: 'lunch', status_label: 'Ukendt', no_pickup: true },
+    ]);
+  });
+
+  it('v_takeaway_lines har én række pr. ret, der summerer til bestillingens beløb, og kun betalte bestillinger (fase 2 T071)', async () => {
+    freezeTime();
+    let paid;
+    try {
+      paid = await placeOrder(ctx, USERS.external, {
+        body: {
+          lines: [
+            { productId: ctx.data.takeawayProductIds['Dagens varme ret'], quantity: 2 },
+            { productId: ctx.data.takeawayProductIds['Sprout'], quantity: 1 },
+          ],
+        },
+      });
+      await placeOrder(ctx, USERS.external, { outcome: 'declined' });
+    } finally {
+      vi.useRealTimers();
+    }
+    const { rows } = await asTableau(
+      `SELECT order_id, order_number, hub, outlet, guest_type, product, quantity, line_total_ore, status_label, source, test_payment
+       FROM reporting.v_takeaway_lines ORDER BY product`,
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.order_id === paid.order.id)).toBe(true);
+    expect(rows[0]).toMatchObject({ hub: 'HUB2', outlet: 'Kantinen', guest_type: 'external', product: 'Dagens varme ret', quantity: 2 });
+    expect(rows[0]).toMatchObject({ order_number: paid.order.orderNumber, status_label: 'Betalt', source: 'App', test_payment: 'Ja' });
+    expect(rows.reduce((s, r) => s + r.line_total_ore, 0)).toBe(paid.verified.body.totalOre);
+  });
+
   it('v_sales har appens betalinger med Kilde = App, Testbetaling = Ja og alle felter', async () => {
     await confirmedLunch('HUB1/Kayīs');
     const { rows } = await query(`SELECT * FROM reporting.v_sales WHERE source = 'App'`);

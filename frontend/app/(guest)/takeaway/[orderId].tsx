@@ -40,6 +40,9 @@ export default function OrderConfirmation() {
         </Card>
       ) : null}
       {order?.theme ? <P muted>Mønsteret skifter hver dag, så personalet kan se, at bekræftelsen er fra i dag.</P> : null}
+      {order && !order.theme && (order.status === 'paid' || order.status === 'ready') ? (
+        <P muted>Dagens mønster vises her på afhentningsdagen.</P>
+      ) : null}
       <Button title="Mine bestillinger" variant="secondary" onPress={() => router.replace('/takeaway/mine')} />
     </Screen>
   );

@@ -44,9 +44,11 @@ idempotens, pris, roller, status, import).
 | 6 | Tryk "Klar" og derefter "Udleveret" på den første bestilling | Status skifter hos personale og gæst; et nyt tryk på "Udleveret" giver "Allerede udleveret" |
 | 7 | Prøv at vælge et tidspunkt efter fristen | Tidspunktet kan ikke vælges |
 
-**Trintælling (SC-001)**, talt 8/12 i webappen med testgatewayen: 4 trin – (1) retter i kurven og
-"Vælg afhentningstid"; (2) første ledige tid er forvalgt, tryk "Videre til betaling"; (3) Kort er
-forvalgt, tryk "Betal"; (4) betal på betalingssiden. Bekræftelsen åbner automatisk.
+**Trintælling (SC-001)**, talt 8/12 i webappen med testgatewayen: 3 trin, når den forvalgte tid
+passer – (1) retter i kurven; menusiden viser det første ledige afhentningstidspunkt, tryk "Videre
+til betaling"; (2) Kort er forvalgt, tryk "Betal"; (3) betal på betalingssiden. Bekræftelsen åbner
+automatisk. Vil gæsten have en anden tid, trykker gæsten "Vælg en anden tid", og det giver 4 trin
+(T073).
 
 ## 4. Kontraktfejl i Swagger UI eller Insomnia
 

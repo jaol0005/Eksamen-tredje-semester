@@ -1,20 +1,25 @@
 // Takeaway, trin 1: afhentningssted (standard-HUB forvalgt), menu og kurv (FR-003–FR-005).
+// Det første ledige afhentningstidspunkt forvælges her, så gæsten kan gå direkte til betaling og
+// springe trin 2 over (FR-007, SC-001).
 import React, { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { api, errorMessage, qs } from '../../../src/api/client';
 import type { MenuItem, TakeawayOutlet } from '../../../src/api/types';
 import { MAX_ITEMS, cartCount, cartTotalOre, setQuantity } from '../../../src/lib/cart';
-import { formatKr } from '../../../src/lib/format';
+import { addDays, danishToday, formatDanishDate, formatDanishTime, formatKr } from '../../../src/lib/format';
 import { useTakeawayDraft } from '../../../src/lib/takeawayDraft';
 import { Button, Card, Choice, H2, Loading, Notice, P, Row, Screen, Step, Title } from '../../../src/ui';
 import { space } from '../../../src/ui/theme';
+
+const FIRST_SLOT_DAYS = 15; // dækker bestillingshorisonten (højst 14 åbningsdage)
 
 export default function TakeawayStart() {
   const { draft, update } = useTakeawayDraft();
   const [outlets, setOutlets] = useState<TakeawayOutlet[]>();
   const [loaded, setLoaded] = useState<{ outletId: string; menu: MenuItem[] }>();
   const [error, setError] = useState<string>();
+  const [slotsChecked, setSlotsChecked] = useState<string>(); // outletId, hvis tider er slået op
 
   useEffect(() => {
     api<TakeawayOutlet[]>('/takeaway/outlets')
@@ -43,7 +48,32 @@ export default function TakeawayStart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.outletId]);
 
+  // Forvælg det første ledige afhentningstidspunkt (samme regel som trin 2).
+  useEffect(() => {
+    const outletId = draft.outletId;
+    if (!outletId) return;
+    let cancelled = false;
+    (async () => {
+      const stillValid = draft.pickupAt && new Date(draft.pickupAt).getTime() > Date.now();
+      if (stillValid) return setSlotsChecked(outletId);
+      const today = danishToday();
+      for (let i = 0; i < FIRST_SLOT_DAYS && !cancelled; i++) {
+        const day = await api<{ date: string; slots: string[] }>(`/takeaway/slots${qs({ outletId, date: addDays(today, i) })}`);
+        if (day.slots.length) {
+          if (!cancelled) update({ date: day.date, pickupAt: day.slots[0] });
+          break;
+        }
+      }
+      if (!cancelled) setSlotsChecked(outletId);
+    })().catch(() => !cancelled && setSlotsChecked(outletId)); // trin 2 viser fejlen, hvis gæsten går videre
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.outletId]);
+
   const menu = loaded && loaded.outletId === draft.outletId ? loaded.menu : undefined;
+  const pickupReady = slotsChecked === draft.outletId && draft.pickupAt && draft.date;
   const count = cartCount(draft.cart);
   return (
     <Screen>
@@ -113,7 +143,17 @@ export default function TakeawayStart() {
           <P style={{ fontSize: 20, fontWeight: '800' }}>
             {count} {count === 1 ? 'ret' : 'retter'} · {formatKr(cartTotalOre(draft.cart, menu))}
           </P>
-          <Button title="Vælg afhentningstid" big disabled={count === 0} onPress={() => router.push('/takeaway/time')} />
+          {pickupReady ? (
+            <>
+              <P>
+                Afhentning {formatDanishDate(draft.date!)} kl. {formatDanishTime(draft.pickupAt!)}
+              </P>
+              <Button title="Videre til betaling" big disabled={count === 0} onPress={() => router.push('/takeaway/pay')} />
+              <Button title="Vælg en anden tid" variant="secondary" disabled={count === 0} onPress={() => router.push('/takeaway/time')} />
+            </>
+          ) : (
+            <Button title="Vælg afhentningstid" big disabled={count === 0} onPress={() => router.push('/takeaway/time')} />
+          )}
         </Card>
       ) : null}
     </Screen>

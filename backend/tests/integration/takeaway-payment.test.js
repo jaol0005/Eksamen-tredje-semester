@@ -40,6 +40,16 @@ describe('takeaway-betaling', () => {
     expect(declined.verified.body.theme).toBeNull();
   });
 
+  it('dagens visuelle udtryk vises kun på afhentningsdagen, ikke før eller efter (T072)', async () => {
+    const { order } = await placeOrder(ctx, USERS.external, { body: { pickupAt: '2026-12-15T14:30:00.000Z' } });
+    const get = async () => (await ctx.as(USERS.external).get(`/api/takeaway/orders/${order.id}`)).body;
+    expect((await get()).theme).toBeNull(); // bestilt mandag til tirsdag
+    vi.setSystemTime(new Date('2026-12-15T09:00:00Z'));
+    expect((await get()).theme).toMatchObject({ date: '2026-12-15' });
+    vi.setSystemTime(new Date('2026-12-16T09:00:00Z'));
+    expect((await get()).theme).toBeNull(); // en gammel bekræftelse ligner ikke en fra i dag
+  });
+
   it('ordrenumre er fortløbende pr. salgssted og dag', async () => {
     const a = await placeOrder(ctx, USERS.external);
     const b = await placeOrder(ctx, USERS.internal);
