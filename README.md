@@ -162,6 +162,14 @@ Samme fil importeres kun én gang (SHA-256). Afstemning: september giver 25.458 
 Tableau forbinder direkte til PostgreSQL med den read-only bruger `tableau_reader`, som kun kan læse
 skemaet `reporting`. Se `docs/tableau/README.md`.
 
+## Fejlfinding
+
+- **API'et starter ikke ("password authentication failed")**: databasen blev oprettet med en anden
+  `POSTGRES_PASSWORD`. Kodeordet bruges kun første gang. Nulstil med `docker compose down -v`
+  (sletter data) og start igen.
+- **Betalingen kommer ikke tilbage til appen på iPhonen**: `PUBLIC_WEB_URL` skal være tunnel-adressen,
+  og API'et skal være genstartet efter ændringen.
+
 ## Mappestruktur
 
 ```
