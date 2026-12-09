@@ -1,132 +1,326 @@
 # Research: Fase 1 – Frokostbetaling
 
-**Date**: 2026-12-07 | **Plan**: [plan.md](./memory/plan.md)
+**Date**: 2026-12-09 | **Plan**: [plan.md](./memory/plan.md) | **Spec**: [spec.md](./memory/spec.md)
 
-Hver beslutning har formen Decision / Rationale / Alternatives considered. Fase 2's
-[research.md](./research.md) bygger på de samme beslutninger om Nets (R1, R2), som ejes her.
+Hver beslutning har formen Decision / Rationale / Alternatives considered. FR- og SC-numrene
+henviser til spec'en fra 2026-12-09 (efter `/speckit-clarify`). Fase 2's
+[research.md](./research.md) skal laves igen og bygge på R1–R5 her.
 
-## R1. Betalingsintegration: Nets Easy (Nexi Checkout) testmiljø
+## R1. Betalingsintegration: Nexi Checkout (tidl. Nets Easy) i testmiljøet
 
-- **Decision**: Nexi Checkout (tidl. Nets Easy) Payment API v1 i testmiljøet
-  (`https://test.api.dibspayment.eu`) med hostet betalingsside. Endpoints: `POST /v1/payments`
-  (opret, med `order.reference`, beløb i øre, `checkout.integrationType = HostedPaymentPage`,
-  `returnUrl` og `notifications.webHooks`), `GET /v1/payments/{paymentId}` (status via
-  `summary.reservedAmount`/`chargedAmount`/`cancelledAmount`), `POST /v1/payments/{id}/charges`
-  (med `Idempotency-Key`) og `POST /v1/payments/{id}/cancels`. Webhooket bruges kun som signal;
-  status hentes altid med `GET` (C2).
-- **Rationale**: Constitution kræver Nets testmiljø bag et adapter-interface. Den hostede side
-  betyder, at vores server aldrig ser kortdata (C7, FR-010).
-- **Alternatives considered**: Indlejret checkout (Checkout.js) – mere frontend-arbejde og sværere
-  i en PWA på iPhone. Stole på webhook-indholdet eller på klientens "betaling gennemført" –
-  opfylder ikke C2 og FR-007.
-- **Skal tjekkes**: Endpoints og felter tjekkes mod testkontoen ved første integration (T017).
-  Webhooks kræver en offentlig HTTPS-adresse; uden den er tilbagevenden + `verify` nok til C2.
-  Kilde: developer.nexigroup.com/nexi-checkout, læst 2026-12-07.
+- **Decision**: Nexi Checkout Payment API v1 mod testmiljøet `https://test.api.dibspayment.eu`
+  med **indlejret checkout** (`checkout.integrationType = EmbeddedCheckout`). Nets' kortformular
+  vises i en iframe på appens betalingsside (`/pay/{purchaseId}`), så appen kan vise et
+  testmiljø-banner over formularen og Nets' testkort under den (R15). Den hostede side
+  (`HostedPaymentPage`) er reserve, og `CARD_CHECKOUT_MODE=hosted` skifter til den.
+  - `POST /v1/payments` opretter betalingen med `order.amount` i øre, `order.currency = DKK`,
+    `order.reference = payments.id`, `checkout.url` (betalingssidens adresse),
+    `checkout.termsUrl` og `notifications.webHooks` (med en `authorization`-værdi, vi selv
+    vælger). Svaret har `paymentId`. Ved hostet side bruges `checkout.returnUrl`, og svaret har
+    `hostedPaymentPageUrl`.
+  - Frontenden indlæser Nets' `checkout.js` fra testmiljøet og starter formularen med `paymentId`
+    og `NETS_CHECKOUT_KEY` (en offentlig nøgle, som Nets kræver i browseren). Hændelsen
+    `payment-completed` får appen til at kalde `verify`. Den bekræfter ikke selv noget (C2).
+  - `GET /v1/payments/{paymentId}` giver status via `summary.reservedAmount`,
+    `summary.chargedAmount` og `summary.cancelledAmount` og referencen i `orderDetails.reference`.
+  - `POST /v1/payments/{paymentId}/charges` trækker beløbet. Kaldet sendes med
+    `Idempotency-Key = payments.id`, så et genforsøg ikke trækker to gange.
+  - `POST /v1/payments/{paymentId}/cancels` annullerer en reservation, der ikke skal bruges.
+  - Webhooket er kun et signal. Status hentes altid med `GET` (C2, FR-011).
+- **Rationale**: Constitution kræver Nets testmiljø bag et adapter-interface (C8). Kortfelterne
+  ligger i Nets' iframe, så kortdata aldrig når vores app eller server (C7, FR-015). Den
+  indlejrede formular gør det muligt at vise testkortene på samme skærm som felterne (FR-017a).
+- **Alternatives considered**:
+  - Kun hostet side: testkortene kan kun vises, før gæsten sendes videre til Nets.
+  - Egen kortformular med automatisk udfyldning: appen ville håndtere kortdata (C7), og
+    betalingen ville ikke være verificeret hos Nets (C2). Gruppen fravalgte den 2026-12-09.
+  - At stole på webhookets indhold eller på klientens "betaling gennemført": opfylder ikke C2.
+- **Skal tjekkes ved første integration** (task i fase 1):
+  - feltnavne, og om `termsUrl` er påkrævet
+  - om `checkout.url` skal være HTTPS og matche betalingssidens adresse præcist (det påvirker
+    tunnelen til iPhone)
+  - om `checkout.js` virker i Safari på iPhone
 
-## R2. Kort, Apple Pay og MobilePay (C7, FR-012)
+  Virker den indlejrede formular ikke, bruges den hostede side, og testkortene vises på
+  appens betalingsside, før gæsten sendes til Nets. Kilde: [Nexi Checkout, Test environment](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-environment/),
+  læst 2026-12-09.
 
-| Metode | Testes i Nets testmiljø | Simuleres | Udskudt |
-|---|---|---|---|
-| Kort | Ja, med Nets' testkort, inkl. et afvist kort | `FakePaymentGateway` i automatiske tests | – |
-| MobilePay | Kun hvis gruppens testkonto har MobilePay aktiveret; tjekkes i første uge | Ellers vælges metoden i appen, og betalingen gennemføres med testkort; gemmes med `method_simulated = true` og vises som "MobilePay (simuleret)" | Rigtigt MobilePay-app-flow |
-| Apple Pay | Nej: kræver domæneverifikation og HTTPS på et rigtigt domæne | Som MobilePay, vist som "Apple Pay (simuleret)" | Apple Pay på et verificeret domæne |
+## R2. Kort, MobilePay og Apple Pay (C7, FR-009, FR-017, FR-017a)
 
-- **Decision**: Kort demonstreres ægte mod Nets. Wallets testes ægte, hvis testkontoen tillader
-  det, ellers simuleres de som beskrevet. Projektmemory (2/12): Apple Pay simuleres, kort testes
-  i Nets testmiljø.
-- **Rationale**: Den hostede side gør, at appen ikke skal ændres, hvis wallets aktiveres senere.
-- **Alternatives considered**: Egen mock-side for alle metoder – demonstrerer ikke Nets.
+Nexi Checkouts dokumentation af testmiljøet nævner kun testkøb med kort og faktura. MobilePay i
+testmiljøet er ikke beskrevet ([Test environment](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-environment/)).
+Vipps MobilePay har sit eget testmiljø med testapps og genererede telefonnumre, men det er en
+anden integration end Nexi Checkout ([Vipps MobilePay, Test environment](https://developer.vippsmobilepay.com/docs/knowledge-base/test-environment/)).
 
-## R3. Pris og gæstetype
+| Metode | Testes i Nets testmiljø | Simuleres | Udskudt | Gæsten udfylder (FR-017a) |
+|---|---|---|---|---|
+| Kort | Ja. Nets' testkort, også et kort, der afvises. Demoens hovedflow | Kun i de automatiske tests (`FakeNetsGateway`) | – | Kortnummer, udløbsdato og CVC i Nets' indlejrede formular. Testkortene kopieres fra panelet under formularen (R15) |
+| MobilePay | Kun hvis gruppens testaftale har MobilePay slået til (`MOBILEPAY_MODE=nets`). Gruppen spørger Nets' support | Standard (`MOBILEPAY_MODE=simulated`): `SimulatedWalletGateway` med en simuleret MobilePay-skærm | Ægte MobilePay-appflow, hvis testaftalen ikke har det | Mobilnummer på 8 cifre (eller "Brug testnummer"), "Send" og derefter "Swipe for at betale". Nummeret valideres på serveren og bliver hverken gemt eller logget |
+| Apple Pay | Nej. Kræver et offentligt HTTPS-domæne og domæneverificering hos Apple | Altid: `SimulatedWalletGateway` med et simuleret betalingsark | Ægte Apple Pay | To tryk på arket, eller Face ID/Touch ID via WebAuthn (R15). Ingen kortdata |
+
+- **Decision**: Som tabellen. En simuleret betaling får `payments.channel = 'simulated'`, og
+  appen og Tableau viser "Simuleret". Den går gennem det samme `PaymentGateway`-interface og de
+  samme statusregler (FR-011–FR-014), men får aldrig `channel = 'nets_test'`.
+- **Rationale**: Kort viser en ægte verificering hos Nets (C2). Simuleringen gør det muligt at
+  vise alle tre metoder på iPhone, og markeringen forhindrer, at en simuleret betaling ligner en,
+  der er verificeret hos Nets.
+- **Alternatives considered**: At gennemføre wallets med et testkort på Nets' side (planen fra
+  7/12) blander metode og kanal og opfylder ikke FR-017a. At udskyde Apple Pay helt blev
+  fravalgt af gruppen i clarify (2026-12-09).
+
+## R3. Adapter-interfaces (C8)
+
+- **Decision**: `PaymentGateway` med metoderne `createPayment({paymentId, amountOre, method,
+  returnUrl})`, `getPayment(gatewayPaymentId)` (giver `reservedOre`, `chargedOre`,
+  `cancelledOre`, `reference` og `outcome`), `charge(gatewayPaymentId, amountOre,
+  idempotencyKey)` og `cancel(gatewayPaymentId)`. Implementeringer:
+  - `NetsGateway` (HTTP mod Nexi Checkout med timeout)
+  - `SimulatedWalletGateway` (MobilePay og Apple Pay, gemmer sin tilstand i
+    `simulated_gateway_payments`)
+  - `FakeNetsGateway` (kun i tests; kan styres til at afvise, annullere, svare langsomt eller
+    sende samme bekræftelse flere gange)
+
+  En `GatewayRouter` vælger gateway ud fra metoden og miljøvariablerne `CARD_GATEWAY`
+  (`nets`/`fake`) og `MOBILEPAY_MODE` (`nets`/`simulated`).
+
+  `PosImportAdapter` med `parse(fileBuffer, fileName)` → et normaliseret `PosImportBatch`
+  (salgssted, måned, månedssalg pr. PLU, dagssalg pr. PLU og transaktioner pr. kvarter).
+  Implementering: `XlsxExportAdapter`. En senere live-integration kan levere den samme batch.
+- **Rationale**: Forretningslogikken (`PaymentService`, `ImportService`) kender kun interfacet,
+  og testene viser det ved at bruge `FakeNetsGateway` (C8, C11).
+- **Alternatives considered**: At kalde Nets direkte fra `lunch`-modulet. Det ville binde fase 2
+  og fase 3 til Nets.
+
+## R4. Verificering og præcis én bekræftelse (C2, FR-011, FR-013)
+
+- **Decision**: `PaymentService.verify(paymentId, via)` kører i én databasetransaktion:
+  1. `SELECT … FROM payments WHERE id = $1 FOR UPDATE`. Er status allerede afgjort, returneres
+     den uændret.
+  2. `gateway.getPayment()`. Reference og beløb skal stemme med `payments`. Ellers sættes
+     `declined` med `status_reason = 'amount_mismatch'`, reservationen annulleres, og der logges
+     en kritisk fejl.
+  3. Er beløbet reserveret, men ikke trukket, kaldes `charge()` med `Idempotency-Key =
+     payments.id`.
+  4. Når hele beløbet er trukket, indsættes en række i `payment_confirmations` (PK =
+     `payment_id`), status sættes til `confirmed`, og formålets `onConfirmed`-handler kaldes
+     (frokost: ingen ekstra data; takeaway i fase 2: bestillingen bliver betalt).
+
+  Kald, der kan udløse `verify()`: tilbagevenden fra betalingssiden, webhooket, gæstens
+  statusopslag efter tilbagevenden og afstemningsjobbet (R5). Rækkelåsen og primærnøglen på
+  `payment_confirmations` gør, at gentagne og samtidige kald giver præcis én bekræftelse.
+- **Nyt køb**: `POST /api/lunch/purchases` kræver headeren `Idempotency-Key` (et uuid, som appen
+  laver, når gæsten trykker "Betal"). `UNIQUE (user_id, idempotency_key)` gør, at et dobbelttryk
+  eller et genforsøg efter et netværksfejl returnerer den samme betaling. Har gæsten allerede en
+  afventende betaling med en anden nøgle, svarer API'et 409 `PAYMENT_PENDING` med købets id, så
+  appen kan tilbyde "Fortsæt betalingen" eller "Annullér" (FR-014).
+- **Rationale**: Databasen håndhæver reglen. Det kræver ikke, at klienten eller Nets opfører sig
+  pænt.
+- **Alternatives considered**: At bruge et "seneste afventende køb inden for 15 minutter" som
+  nøgle (planen fra 7/12). Det er sværere at teste og kan ramme et bevidst køb af frokost nummer
+  to.
+
+## R5. Timeouts, afventende betalinger og udløb (C10, FR-014)
+
+- **Decision**:
+  - HTTP-timeout mod Nets: 8 sekunder (`NETS_TIMEOUT_MS`). Ved timeout forbliver betalingen
+    `pending`, og API'et svarer 504 med en dansk besked.
+  - Database: `connectionTimeoutMillis` 3 s, `statement_timeout` 5 s og `lock_timeout` 2 s.
+    Ved timeout rulles transaktionen tilbage, og API'et svarer 503. Der opstår aldrig en
+    bekræftelse uden en gemt række i `payment_confirmations`.
+  - Afstemningsjob i API-processen hvert 30. sekund (med `pg_try_advisory_lock`, så kun én
+    proces kører det): betalinger, der har været `pending` i over 20 sekunder, verificeres igen.
+    Betalinger, der har været `pending` i over 15 minutter (`PENDING_EXPIRY_MINUTES`), annulleres
+    hos gatewayen og sættes til `expired`. Viser gatewayen, at beløbet allerede er trukket,
+    bekræftes betalingen i stedet.
+  - Gæsten kan annullere en afventende betaling (`POST /api/lunch/purchases/{id}/cancel`).
+- **Rationale**: Svartiden ligger klart under en frokostkø's tålmodighed, og jobbet sikrer, at en
+  betaling altid bliver afgjort, også når gæsten lukker appen eller mister login (spec, Edge
+  Cases). Da vi selv trækker beløbet efter verificeringen, bliver en udløbet betaling aldrig
+  trukket.
+- **Alternatives considered**: Kun webhooks. De kræver en offentlig HTTPS-adresse, som ikke altid
+  findes under udvikling.
+
+## R6. Dagens visuelle udtryk (C3, FR-019, SC-006)
+
+- **Decision**: `lib/daily-theme.js` regner på den danske dato (`Europe/Copenhagen`):
+  - **Farve**: Datoerne deles i blokke på 7 dage regnet fra 2026-01-05 (en mandag). For hver
+    blok giver `HMAC-SHA256(DAILY_THEME_SECRET, 'colors:' + blokstart)` en permutation af de 7
+    farver, og dag *i* i blokken får farve nummer *i* i permutationen. Er blokkens første farve
+    den samme som den forrige bloks sidste, byttes blokkens første og anden farve. Så har to dage
+    i træk aldrig samme farve, uden at reglen afhænger af alle tidligere dage.
+  - **Symbol**: `HMAC-SHA256(DAILY_THEME_SECRET, 'symbol:' + dato) mod 12`.
+  - **Paletten** er 7 farver med kontrast mindst 4.5:1 mod hvid tekst. **Symbolerne** er 12
+    simple former (fx stjerne, blad, bølge, hjerte), der kan skelnes uden farvesyn.
+  - Skærmen viser ugedag og dato med stor tekst, symbolet stort, et mønster, der bevæger sig
+    langsomt, og et ur med sekunder. Berøring giver en synlig ringeffekt (FR-020).
+  - Serveren udleverer kun udtrykket i svaret fra `GET /api/lunch/purchases/{id}/receipt` for en
+    bekræftet betaling fra i dag (US2 scenarie 4).
+- **Rationale**: Farven skifter hver dag, og symbolet gør, at to dage i træk aldrig har samme
+  kombination. Uden nøglen kan udtrykket ikke forudsiges. En automatisk test over 60 datoer i træk
+  og en test over 3 år viser reglen (SC-006).
+- **Alternatives considered**: Ren `HMAC mod 84` kan give samme kombination to dage i træk. Farve
+  efter ugedag kan forudsiges. En QR-kode ligger uden for omfanget.
+
+## R7. Arbejdsmail og gæstetype (C7, FR-005, FR-005a, FR-027)
+
+- **Decision**:
+  - `PUT /api/me/work-email {workEmail}` gemmer arbejdsmailen som ikke-verificeret, fjerner en
+    automatisk bekræftelse (`guest_type_confirmed_by = 'work_email'`) og sender et link.
+  - Tokenet er 32 tilfældige bytes, og kun SHA-256-hashen gemmes. Linket udløber efter 24 timer og
+    virker kun én gang.
+  - `POST /api/me/work-email/verify {token}` sætter `work_email_verified_at`. Et partielt unikt
+    indeks på `users(work_email) WHERE work_email_verified_at IS NOT NULL` afviser en arbejdsmail,
+    der allerede er verificeret på en anden konto (409).
+  - Er domænet registreret for en aktiv lejer, sættes `confirmed_guest_type = 'internal'` og
+    `guest_type_confirmed_by = 'work_email'`. Ellers forbliver gæsten ekstern, og admin kan se
+    gæsten i listen over gæster, der har angivet intern uden at være bekræftet.
+  - Mails sendes gennem en `MailSender`-adapter (SMTP). I udvikling og demo fanges de af Mailpit
+    (`mail`-servicen, web-UI på port 8025).
+- **Rationale**: Gæsten kan ikke selv gøre sig intern, og en kollegas mail kan ikke give flere
+  konti den interne pris. Der står ingen tokens i logs (C7).
+- **Alternatives considered**: At skrive linket i loggen strider mod C7. En 6-cifret kode blev
+  fravalgt i clarify.
+
+## R8. Pris og gæstetype på serveren (C5, C7, FR-006–FR-008)
 
 - **Decision**: `catalog.priceFor(productId, guestType, at)` finder prisen i `prices` for den
-  bekræftede gæstetype, gyldig på købstidspunktet. Beløb og gæstetype kopieres til `payments`.
-  Request-skemaer er zod `strict()`, så `price`, `amount` og `guestType` giver 400 med en dansk
-  besked. Seed: Frokost intern 3.095 øre, ekstern 6.190 øre (Prisoversigt.xlsx).
-- **Rationale**: C5, C7, FR-004, FR-021. En 400 er lettere at teste end at ignorere felterne
-  stiltiende; spec US3 scenarie 4 ("ignoreres") er opfyldt, fordi prisen aldrig beregnes ud fra dem.
-- **Alternatives considered**: Pris i frontenden – strider mod C5.
+  bekræftede gæstetype, der gælder på tidspunktet. Beløb og gæstetype kopieres til `payments`, når
+  betalingen oprettes. Alle request-skemaer er zod `.strict()`, så felterne `price`, `amount`,
+  `amountOre` og `guestType` i et køb giver 400 `VALIDATION_ERROR` med en dansk besked. Seed:
+  Frokost intern 3.095 øre og ekstern 6.190 øre (`Prisoversigt.xlsx`).
+- **Rationale**: Spec US3 scenarie 7 kræver, at købet afvises. Kopien af beløbet gør, at en
+  prisændring ikke ændrer en oprettet betaling (FR-008).
+- **Alternatives considered**: At ignorere felterne stiltiende er sværere at teste og strider
+  mod spec'en.
 
-## R4. Dagens visuelle udtryk (FR-013–FR-015, C3)
+## R9. Import af kassedata (C5, C6, FR-031, FR-031a)
 
-- **Decision**: `lib/daily-theme.js` beregner `HMAC-SHA256(DAILY_THEME_SECRET, 'YYYY-MM-DD')` for
-  den danske dato og bruger bytes til at vælge (a) én af 12 farvepaletter med 3 farver og god
-  kontrast, (b) ét af 24 symboler (fx stjerne, blad, bølge), (c) et mønster-seed. To på hinanden
-  følgende dage får aldrig samme palet (hvis HMAC giver samme, tages den næste). Skærmen
-  animerer mønsteret langsomt, viser et ur med sekunder og en ringeffekt ved berøring.
-- **Rationale**: Et udtryk, der kræver en hemmelig nøgle, kan ikke forberedes på forhånd, og et
-  stillestående skærmbillede har hverken bevægelse, ur eller berøringseffekt. Skærmbilleder fra
-  samme dag kan stadig kopieres; det er en kendt begrænsning (spec, Edge Cases).
-- **Alternatives considered**: Farve efter ugedag – kan forudsiges og gentages hver uge.
-  QR-kode – ude af scope i 2.0.0. Signeret token på skærmen – kræver en scanner for at give værdi.
+- **Decision**: `XlsxExportAdapter` (exceljs) læser tre ark pr. fil:
+  - *PLU rapport Total*: antal og beløb inkl. moms pr. PLU for måneden
+  - *PLU rapport Total (2)*: antal pr. PLU pr. dag
+  - *Time rapport*: transaktioner pr. kvarter for måneden
 
-## R5. Fra Nets tilbage til betalingsskærmen (FR-006, FR-007)
+  Salgssted og måned læses af filnavnet (`HUB1 Kantinen 2026-09-01 - 2026-09-30.xlsx`) og slås op
+  i `sales_points.pos_name`. Hvert PLU, der optræder, gemmes i `pos_items`. Seed sætter PLU 378 til
+  frokost/intern og PLU 381 til frokost/ekstern; ukendte PLU'er er "andet salg". Kvarterer gemmes
+  som dansk klokkeslæt (`time`), fordi filerne ikke har tidspunkter for enkelte transaktioner.
 
-- **Decision**: `returnUrl = {PUBLIC_WEB_URL}/lunch/return?purchaseId=…`. Siden kalder
-  `POST /verify` én gang og poller derefter `GET /api/lunch/purchases/{id}` hvert 2. sekund i op
-  til 30 sekunder. Ved `confirmed` åbnes betalingsskærmen automatisk; ellers vises "Betalingen
-  afventer bekræftelse" med knappen "Tjek igen".
-- **Rationale**: Holder flowet på 3 trin (FR-006) og bekræfter først efter backendens
-  verificering (FR-007). Statusopslaget er det kald, k6 måler (FR-020).
-- **Alternatives considered**: WebSocket/SSE – ekstra infrastruktur til et kort vindue.
+  Dubletter forhindres af `UNIQUE(file_sha256)` og `UNIQUE(sales_point_id, period_month)` på
+  `import_runs`. En fil importeres i én transaktion: et ukendt salgssted, et manglende ark eller en
+  ugyldig værdi afviser hele filen.
 
-## R6. Afventende betalinger og nye forsøg (FR-008, FR-011, US1 scenarie 5)
+  Kommando: `docker compose exec api npm run import -- /data/kassedata` (mappen mountes read-only
+  fra `./data/kassedata`, som står i `.gitignore`).
+- **Afstemning (SC-008)**: September 2026 skal give 25.458 frokoster (PLU 378 + 381) og
+  81.367.550 øre (813.675,50 kr.) på tværs af de fem salgssteder.
+- **Rationale**: Matcher filernes struktur fra gruppens analyse (research 2026-12-07, R8). Clarify
+  2026-12-09 blev rettet til dette format under planlægningen.
+- **Alternatives considered**: CSV pr. transaktionslinje findes ikke i kildedataene. At omforme
+  filerne til CSV i hånden er et manuelt trin.
 
-- **Decision**: Har gæsten en `pending` frokostbetaling fra de sidste 15 minutter til samme
-  salgssted, returnerer `POST /api/lunch/purchases` den eksisterende betaling og `checkoutUrl`
-  (200) i stedet for at oprette en ny. Et job hvert 5. minut annullerer `pending` betalinger ældre
-  end 15 minutter hos Nets og sætter `failed`/`expired`. En sen bekræftelse af en udløbet
-  betaling annulleres eller refunderes hos Nets og logges. Jobbet er idempotent og deles med fase 2.
-- **Rationale**: Gæsten trækkes ikke to gange ved et nyt forsøg, og der opstår ingen ugyldig
-  betaling (C2, C10).
-- **Alternatives considered**: Altid ny betaling – risiko for to reservationer.
+## R10. Tableau får kun læseadgang (C5, C6, FR-032–FR-034)
 
-## R7. Belastningstest (FR-020, C4)
+- **Decision**: Skemaet `reporting` med views (se data-model-fase1.md). Databaserollen
+  `tableau_reader` oprettes af et init-script i `db`-containeren med adgangskoden fra
+  `TABLEAU_READER_PASSWORD`. Den har `USAGE` og `SELECT` på `reporting`, ingen adgang til `public`
+  og `default_transaction_read_only = on`. Tableau Desktop forbinder til `localhost:5432`.
+  Reserve: `docker compose exec api npm run export:tableau` skriver views til CSV i `./exports/`.
+  Dashboardet gemmes som `tableau/madkastellet.twb`.
+- **Rationale**: Ingen manuel bearbejdning, og Tableau kan ikke skrive. En test viser, at
+  `INSERT` som `tableau_reader` giver "permission denied".
+- **Alternatives considered**: Rapporter i appen ligger uden for omfanget (FR-028).
 
-- **Decision**: `load/k6/lunch.js` kører 5 minutter med konstant ankomstrate på 30 køb/min
-  (over 2 × 11 tx/min fra kassedata kl. 11.30–11.44), hver iteration: login (genbrugt token) →
-  menu → opret køb → verify (mod `FakePaymentGateway`) → 3 statusopslag → kvittering. Tærskel:
-  `http_req_duration{name:status}` p95 < 2000 ms. Kører som `docker compose --profile load run k6`.
-- **Rationale**: Måler vores egne API-kald; Nets' svartid måles separat i demoforløbet.
-- **Alternatives considered**: Belastning mod Nets testmiljø – ikke meningsfuldt.
+## R11. Belastningstest med k6 (C4, FR-024, SC-002)
 
-## R8. Import af kassedata (FR-026, FR-027, KD)
+- **Decision**: `load/k6/lunch-status.js` bruger executoren `constant-arrival-rate` med 30 køb
+  pr. minut i 5 minutter efter 1 minuts opvarmning. Det er over 2 × 11 transaktioner pr. minut,
+  den højeste værdi i kassedataene kl. 11.30–11.44.
+  - Hver iteration: login (et token pr. virtuel bruger) → menu → opret køb → verify → 3
+    statusopslag (`GET /api/lunch/purchases/{id}`, tag `name:status`) → receipt.
+  - Tærskler: `http_req_duration{name:status}: p(95)<2000` og `http_req_failed: rate<0.01`.
+  - API'et kører med `CARD_GATEWAY=fake`, så vi måler vores egne kald og ikke Nets.
+  - k6 kører som container: `docker compose --profile load run --rm k6`. Resultatet gemmes i
+    `load/results/` (`--summary-export`) og vedlægges testrapporten.
+- **Rationale**: FR-024 gælder systemets egne kald. Nets' svartid ses i demoforløbet.
+- **Alternatives considered**: Belastning mod Nets' testmiljø. Det måler Nets og ikke os.
 
-- **Decision**: `ExcelExportImportAdapter` (exceljs) læser tre ark pr. fil: *PLU rapport Total*
-  (antal og beløb inkl. moms pr. vare for måneden), *PLU rapport Total (2)* (antal pr. vare pr.
-  dag) og *Time rapport* (transaktioner pr. kvarter for måneden). HUB, salgssted og måned udledes
-  af filnavnet. PLU 378 = frokost intern, PLU 381 = frokost ekstern; øvrige varer `other`.
-  Data gemmes i aggregeret form (måned, dag, kvarter), fordi filerne ikke har enkelttransaktioner.
-  Kvarterer gemmes som dansk klokkeslæt pr. måned.
-- **Afstemning**: September 2026: 25.458 frokoster og 81.367.550 øre (813.675,50 kr.) på tværs af
-  de fem salgssteder; oktober 23.558 frokoster (gruppens analyse i `analyse/salg.csv`).
-- **Rationale**: Matcher filernes struktur og gruppens tidligere analyse (`analyse/parse.py`).
-  Idempotens via filens SHA-256 og UNIQUE-nøgler.
-- **Alternatives considered**: Konvertering til CSV i hånden – et manuelt trin (C5).
+## R12. Teststrategi (C11)
 
-## R9. Tableau (FR-027, FR-028)
+- **Decision**: Vitest og Supertest mod en separat testdatabase (`madkastellet_test` i samme
+  Postgres-container). Hver testfil kører migrationerne på en tom database og bruger
+  `FakeNetsGateway`. Tests køres med `docker compose run --rm api npm test` og skal bestå, før der
+  merges til main. Se tabellen "Teststrategi" i plan.md.
+- **Rationale**: Testene kører uden internet og uden Nets' konto og kan fremkalde timeouts og
+  samtidighed.
+- **Alternatives considered**: Jest. Vitest er hurtigere og kan køre ESM direkte.
 
-- **Decision**: Tableau Desktop forbinder direkte til PostgreSQL som `tableau_reader` (kun
-  `SELECT` på `reporting`). Dashboardet gemmes som `tableau/madkastellet.twb` med visning a–d.
-  Som reserve kan `reporting.v_sales` eksporteres til CSV med `\copy`.
-- **Rationale**: Ingen manuel bearbejdning, og Tableau kan ikke skrive (C5, C6).
-- **Alternatives considered**: Rapporter i appen – ude af scope (FR-023).
+## R13. Login og roller (C7, FR-001, FR-003)
 
-## R10. Verificering af lejermail (FR-003)
+- **Decision**: Adgangskoder hashes med bcrypt (cost 12). Login giver et JWT (HS256,
+  `JWT_SECRET`), der gælder i 30 dage og huskes på enheden (spec, Assumptions). Tokenet bærer kun
+  brugerens id; rolle og gæstetype læses fra databasen ved hvert kald, så en ændring virker med det
+  samme. Middleware: manglende eller ugyldigt token → 401 `UNAUTHENTICATED`; forkert rolle → 403
+  `FORBIDDEN`. Log ud sker ved at slette tokenet på klienten.
+- **Rationale**: Det er enkelt at teste i Swagger UI, Insomnia og k6.
+- **Alternatives considered**: Sessions i httpOnly-cookies er stærkere mod XSS, men kræver
+  CSRF-beskyttelse og passer dårligt til Swagger og k6. Det kan overvejes efter eksamen.
 
-- **Decision**: Engangslink med 32 tilfældige bytes, gemt som SHA-256-hash med udløb efter 24 timer
-  og kun brugbart én gang. `MailSender`-adapter med SMTP; i udvikling og demo sendes til Mailpit
-  (`mail`-service i Compose, web-UI på port 8025). Kun domæner i `lessee_domains` accepteres.
-- **Rationale**: Gæsten kan ikke selv gøre sig intern (C7), og der logges ingen tokens.
-- **Alternatives considered**: Kun admin-bekræftelse – spec kræver begge veje. Kode i loggen –
-  strider mod C7.
+## R14. PWA, iPhone-demo og HTTPS (C10, FR-023, FR-025)
 
-## R11. Demo på iPhone (FR-018, C10)
+- **Decision**: Expo Router med React Native Web. `npx expo export -p web` bygger en statisk PWA,
+  som `web`-containeren (nginx) serverer. Den sender `/api` videre til `api`, så frontend og API har
+  samme origin og ikke behøver CORS. Til iPhone-demoen bruges en HTTPS-tunnel (fx Cloudflare Quick
+  Tunnel) til `web`. Tunnelens adresse sættes i `PUBLIC_WEB_URL`, som bruges i Nets' `returnUrl`
+  og `webHooks`. Opsætningen afprøves på fremvisningsnetværket senest 14/12.
+- **Rationale**: Service workers og Nets' webhooks kræver HTTPS. Uden tunnel virker flowet
+  stadig, fordi tilbagevenden og afstemningsjobbet verificerer betalingen.
+- **Alternatives considered**: Expo Go. Constitution kræver en PWA i browseren.
 
-- **Decision**: PWA'en serveres af `web` og kalder API'et via samme origin (`/api` proxies til
-  `api`). Til demoen bruges en HTTPS-tunnel (fx Cloudflare Tunnel) eller en maskine på samme
-  netværk, så iPhone kan nå appen, og Nets kan sende gæsten tilbage. `PUBLIC_WEB_URL` sættes i
-  `.env`. Opsætningen afprøves på fremvisningsnetværket senest 14/12.
-- **Rationale**: C10 kræver demoen afprøvet på de rigtige enheder og netværk; HTTPS kræves for
-  service worker og for webhooks.
-- **Alternatives considered**: Expo Go-app – constitution kræver browser-PWA.
+## R15. Testmiljøet skal kunne ses: testkort, simuleret MobilePay og Face ID (C3, C7, FR-017a)
+
+- **Decision**:
+  - **Banner**: Alle betalingsskærme har øverst et fast banner "TESTMILJØ – ingen rigtige penge".
+    Det suppleres med "Nets testmiljø" ved kort (og MobilePay via Nets) og "Simuleret" ved
+    simulerede metoder. Komponenten `TestEnvironmentBanner` bruges på alle betalingsskærme og på
+    betalingsskærmen ved buffeten.
+  - **Testkort**: Under Nets' indlejrede formular viser panelet "Testkort fra Nets" mindst ét kort,
+    der godkendes, og ét, der afvises. Hvert felt (kortnummer, udløbsdato og CVC) har en
+    "Kopiér"-knap, der bruger `navigator.clipboard.writeText` og viser "Kopieret".
+    - Gæsten indsætter selv værdien i Nets' felt. Appen kan ikke udfylde felterne, fordi de ligger
+      i Nets' iframe på et andet domæne, og fordi appen ikke må håndtere kortdata (C7).
+    - Kortnumrene skrives af fra Nets' egen liste over testkort ind i
+      `frontend/src/config/test-cards.ts`, med link til kilden. Numrene er offentlige testdata og
+      ikke secrets.
+    - Udløbsdatoen beregnes som en dato i fremtiden.
+    - Kopiering kræver HTTPS eller localhost og et tryk fra brugeren. Uden udklipsholder vises
+      værdien markeret, så den kan kopieres manuelt.
+  - **Simuleret MobilePay** har tre skridt, som alle hører til trin 3 i FR-010:
+    1. Gæsten indtaster et mobilnummer, eller trykker "Brug testnummer", som udfylder feltet med
+       et fast testnummer i appens eget felt.
+    2. Gæsten trykker "Send". Serveren validerer nummeret, men gemmer det ikke.
+    3. Skærmen viser "Anmodning sendt til 12 34 56 78 – godkend betalingen", og gæsten godkender
+       med en skyder "Swipe for at betale". Først når skyderen er trukket helt ud, kaldes
+       `authorize`.
+
+    "Afvis" er en lille knap til demoen.
+  - **Simuleret Apple Pay**: Et betalingsark glider op nederst med beløb, salgssted og "Apple Pay
+    (simuleret)" (uden Apples logo). Gæsten godkender på en af to måder:
+    1. **Face ID/Touch ID**: Knappen "Godkend med Face ID" bruger WebAuthn med enhedens egen
+       godkendelse (`authenticatorAttachment: 'platform'`, `userVerification: 'required'`).
+       - Første gang på en enhed og et domæne oprettes en lokal nøgle
+         (`navigator.credentials.create`), og derefter bruges `navigator.credentials.get`.
+       - Lykkes det, sender appen `confirmation = biometric`.
+       - Serveren tjekker ikke WebAuthn-signaturen. Godkendelsen er en del af simuleringen og ikke
+         en sikkerhedsfunktion. Det står i rapporten.
+    2. **To tryk på arket** (`confirmation = double_tap`). Bruges, når WebAuthn ikke findes, fx i
+       en browser på en computer eller over HTTP på en anden adresse end localhost.
+- **Rationale**: Den, der ser demoen, kan se, at det er et testmiljø, og hvad gæsten skal gøre for
+  hver metode. Kortet går stadig gennem Nets' testmiljø (C2). Den simulerede MobilePay og Apple Pay
+  viser de rigtige bevægelser (skyder, to tryk og Face ID) uden at efterligne de rigtige produkter.
+- **Alternatives considered**:
+  - At udfylde Nets' felter automatisk er umuligt på tværs af domæner.
+  - En egen kortformular er fravalgt (R1).
+  - At tjekke WebAuthn på serveren (fx med `@simplewebauthn/server`) giver mere arbejde og ingen
+    reel sikkerhed i en simulering.
+- **Skal tjekkes**: WebAuthn er knyttet til domænet. En ny adresse for Quick Tunnel giver en ny
+  lokal nøgle ved første brug. Face ID-prompten afprøves på demo-iPhonen gennem tunnelen.
