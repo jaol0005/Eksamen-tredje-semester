@@ -4,7 +4,7 @@
 
 Hver beslutning har formen Decision / Rationale / Alternatives considered. FR- og SC-numrene
 henviser til spec'en fra 2026-12-09 (efter `/speckit-clarify`). Fase 2's
-[research.md](./research.md) skal laves igen og bygge på R1–R5 her.
+[research.md](./research.md) (2026-12-09) bygger på R1–R5 her.
 
 ## R1. Betalingsintegration: Nexi Checkout (tidl. Nets Easy) i testmiljøet
 
@@ -83,6 +83,10 @@ anden integration end Nexi Checkout ([Vipps MobilePay, Test environment](https:/
   En `GatewayRouter` vælger gateway ud fra metoden og miljøvariablerne `CARD_GATEWAY`
   (`nets`/`fake`) og `MOBILEPAY_MODE` (`nets`/`simulated`).
 
+  `PaymentService` får betalingssidens adresse, retur-adressen og teksten til Nets fra formålets
+  handler (`checkoutInfo(paymentId)`), så `payments` ikke kender frokostens sider. Handlerens
+  `recordId` står som `purchaseId` i `Checkout` og `SimulatedCheckout` (plan2.md, K1 og K2).
+
   `PosImportAdapter` med `parse(fileBuffer, fileName)` → et normaliseret `PosImportBatch`
   (salgssted, måned, månedssalg pr. PLU, dagssalg pr. PLU og transaktioner pr. kvarter).
   Implementering: `XlsxExportAdapter`. En senere live-integration kan levere den samme batch.
@@ -111,8 +115,9 @@ anden integration end Nexi Checkout ([Vipps MobilePay, Test environment](https:/
 - **Nyt køb**: `POST /api/lunch/purchases` kræver headeren `Idempotency-Key` (et uuid, som appen
   laver, når gæsten trykker "Betal"). `UNIQUE (user_id, idempotency_key)` gør, at et dobbelttryk
   eller et genforsøg efter et netværksfejl returnerer den samme betaling. Har gæsten allerede en
-  afventende betaling med en anden nøgle, svarer API'et 409 `PAYMENT_PENDING` med købets id, så
-  appen kan tilbyde "Fortsæt betalingen" eller "Annullér" (FR-014).
+  afventende frokostbetaling med en anden nøgle, svarer API'et 409 `PAYMENT_PENDING` med købets
+  id, så appen kan tilbyde "Fortsæt betalingen" eller "Annullér" (FR-014). Reglen gælder pr.
+  formål, så takeaway (fase 2) og frokost ikke blokerer hinanden (plan2.md K4).
 - **Rationale**: Databasen håndhæver reglen. Det kræver ikke, at klienten eller Nets opfører sig
   pænt.
 - **Alternatives considered**: At bruge et "seneste afventende køb inden for 15 minutter" som

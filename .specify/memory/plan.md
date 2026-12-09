@@ -130,9 +130,9 @@ findes tidspunkter for de enkelte transaktioner.
 ├── research-fase1.md        # Phase 0 (fase 1)
 ├── data-model-fase1.md      # Phase 1 (fase 1, ejer de fælles tabeller)
 ├── quickstart.md            # Phase 1 (fase 1)
-├── research.md              # fase 2 (laves igen)
-├── data-model.md            # fase 2 (laves igen)
-├── quickstart2.md           # fase 2 (laves igen)
+├── research.md              # fase 2
+├── data-model.md            # fase 2
+├── quickstart2.md           # fase 2
 └── memory/
     ├── constitution.md
     ├── spec.md              # fase 1
@@ -141,7 +141,7 @@ findes tidspunkter for de enkelte transaktioner.
     ├── spec2.md, plan2.md, tasks2.md   # fase 2
     └── contracts/
         ├── openapi-core.yaml           # fase 1 og fælles kerne
-        └── openapi-takeaway.yaml       # fase 2 (laves igen)
+        └── openapi-takeaway.yaml       # fase 2
 ```
 
 ### Source Code (repository root)
@@ -233,6 +233,13 @@ Reglen er, at et modul kun kalder et andet moduls service og aldrig skriver i de
 `payments` kender ikke `lunch`. `lunch` registrerer en handler for `purpose = 'lunch'`, og
 `PaymentService` kalder den i samme transaktion som bekræftelsen.
 
+Handleren har to funktioner: `onConfirmed(tx, payment)` og `checkoutInfo(paymentId)`, der giver
+`{ recordId, pagePath, returnPath, description }`. `PaymentService.openCheckout()` bruger
+`checkoutInfo` efter commit til `pageUrl`, `returnUrl` og teksten til Nets, og `recordId` står som
+`purchaseId` i `Checkout` og `SimulatedCheckout`. Frokost giver `/pay/{purchaseId}`,
+`/lunch/return?purchaseId={purchaseId}` og "Frokost". Så kender `payments` ikke frokostens sider,
+og senere faser kan have deres egne (C8; plan2.md, K1 og K2).
+
 ## Adapter-interfaces
 
 ```text
@@ -257,6 +264,15 @@ PosImportAdapter
     daily[{date, plu, quantity}], quarters[{startLocal, transactions}] }
   └── XlsxExportAdapter   de tre ark i kassesystemets Excel-filer (R9)
 
+PaymentService (modul payments)
+  start(tx, { userId, salesPointId, purpose, guestType, method, amountOre, idempotencyKey })
+      → { paymentId }                    # i kalderens transaktion; kalder ikke gatewayen
+  openCheckout(paymentId) → Checkout     # efter commit: checkoutInfo + gateway.createPayment (NETS_TIMEOUT_MS)
+  verify(paymentId, via) · cancel(paymentId, reason) · expire(paymentId)
+  registerPurposeHandler(purpose, {
+    onConfirmed(tx, payment),                        # i bekræftelsens transaktion
+    checkoutInfo(paymentId) → { recordId, pagePath, returnPath, description } })
+
 MailSender
   send({ to, subject, text }) → void
   └── SmtpMailSender      Mailpit i udvikling og demo
@@ -270,9 +286,9 @@ MailSender
    kr.". Ét tryk på kortet vælger både salgssted og frokost (FR-010).
 2. **Trin 2**: Gæsten vælger metode og trykker "Betal". Appen laver et `Idempotency-Key` og kalder
    `POST /api/lunch/purchases`. I én transaktion slår serveren prisen op for den bekræftede
-   gæstetype og opretter `payments` (`pending`, låst beløb og gæstetype, `channel`) og
-   `lunch_purchases`. Derefter kalder `PaymentService.start()` gatewayen og gemmer
-   `gateway_payment_id`. Svaret har et `checkout`-objekt, der fortæller appen, hvordan trin 3
+   gæstetype og opretter `payments` med `PaymentService.start(tx, …)` (`pending`, låst beløb og
+   gæstetype, `channel`) og `lunch_purchases`. Efter commit kalder `PaymentService.openCheckout()`
+   gatewayen og gemmer `gateway_payment_id`. Svaret har et `checkout`-objekt, der fortæller appen, hvordan trin 3
    vises.
 3. **Trin 3**: Gæsten udfylder og godkender (FR-017a, research R15). Alle skærme har øverst
    banneret "TESTMILJØ – ingen rigtige penge" og derudover "Nets testmiljø" eller "Simuleret".
@@ -301,8 +317,9 @@ MailSender
 5. Ved `declined`, `cancelled` eller `expired` vises en dansk besked med næste skridt (fx prøv
    igen eller vælg en anden metode). Er status stadig `pending` efter 30 sekunder, vises "Tjek
    igen" og "Annullér betalingen".
-6. Har gæsten en afventende betaling og trykker "Betal" igen med en ny nøgle, svarer API'et 409
-   `PAYMENT_PENDING`, og appen tilbyder "Fortsæt betalingen" eller "Annullér".
+6. Har gæsten en afventende frokostbetaling og trykker "Betal" igen med en ny nøgle, svarer API'et
+   409 `PAYMENT_PENDING`, og appen tilbyder "Fortsæt betalingen" eller "Annullér". Reglen gælder
+   pr. formål, så en afventende takeaway-betaling ikke blokerer frokost (plan2.md K4).
 
 `verify()`, timeouts og afstemningsjobbet er beskrevet i [research R4 og R5](../research-fase1.md#r4-verificering-og-præcis-én-bekræftelse-c2-fr-011-fr-013).
 
@@ -439,21 +456,21 @@ pull requesten.
   `CHECK`-reglerne via en ny migration).
 - Egne tabeller (`takeaway_orders`, `takeaway_order_lines` og indstillinger).
 - En handler, der registreres for `purpose = 'takeaway'`, så bestillingen bliver betalt i samme
-  transaktion som bekræftelsen. Det giver højst én betalt bestilling pr. betaling (C2).
-- PLU'er for takeaway i `pos_items` og rækker i `reporting.v_sales`.
+  transaktion som bekræftelsen. Det giver højst én betalt bestilling pr. betaling (C2). Handlerens
+  `checkoutInfo` giver takeaways egne betalings- og retur-sider.
+- PLU'er for takeaway i `pos_items` og rækker i `reporting.v_sales`. Frokostgrenene i `v_sales` og
+  `v_daily_sales` filtrerer allerede på `purpose = 'lunch'`, så takeaway aldrig tælles som frokost.
 - Personales oversigt bruger rollen `staff`, som allerede findes.
 
 **Fase 3 (mødeforplejning og lokalebooking)** følger samme mønster: nye moduler, nye
 `products.kind` og `purpose`, egne tabeller og handlers. `payments`, `catalog`, `users` og
 `locations` ændres ikke.
 
-**Til fase 2's filer**: [plan2.md](./plan2.md), `spec2.md`, `data-model.md` og
-`openapi-takeaway.yaml` bruger de gamle navne (`outlets`, `lessees`) og gamle FR-numre. De skal
-laves igen (trin 6–10 i promptloggen) og:
-
-- bruge `sales_points` og `tenants`
-- bruge `payments.status` med de fem værdier
-- kun udvide kontrakten med takeaway-paths
+**Fase 2's filer** ([plan2.md](./plan2.md), `spec2.md`, `research.md`, `data-model.md`,
+`quickstart2.md` og `openapi-takeaway.yaml`) er lavet igen 2026-12-09 med `sales_points`,
+`tenants`, de fem værdier i `payments.status` og spec2's FR-numre. Kontrakten tilføjer kun
+takeaway-paths. De tre huller i kernen, som plan2.md fandt (K1–K3), er rettet i denne plan,
+tasks.md, research-fase1.md, data-model-fase1.md og openapi-core.yaml samme dag.
 
 ## Complexity Tracking
 

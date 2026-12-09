@@ -4,7 +4,7 @@ info:
   version: 0.2.0
   description: |
     Kontrakt for fase 1 og den fælles kerne (constitution 2.0.0, princip 8; spec 2026-12-09).
-    Takeaway-endpoints kommer i openapi-takeaway.yaml (fase 2, skal laves igen). Begge flettes
+    Takeaway-endpoints står i openapi-takeaway.yaml (fase 2, 2026-12-09). Begge flettes
     ind i backend/openapi.yaml, som Swagger UI viser på /api/docs.
 
     Fælles regler:
@@ -257,7 +257,7 @@ paths:
         og guestType giver 400 (FR-007).
 
         Idempotens: samme Idempotency-Key fra samme bruger returnerer det samme køb (200).
-        Har brugeren en anden afventende betaling, svares 409 PAYMENT_PENDING med pendingPurchaseId,
+        Har brugeren en anden afventende frokostbetaling, svares 409 PAYMENT_PENDING med pendingPurchaseId,
         så appen kan tilbyde at fortsætte eller annullere (FR-014).
       parameters:
         - { $ref: '#/components/parameters/IdempotencyKey' }
@@ -281,7 +281,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: PAYMENT_PENDING (en anden betaling afventer) eller INACTIVE (produkt eller salgssted er deaktiveret)
+          description: PAYMENT_PENDING (en anden frokostbetaling afventer) eller INACTIVE (produkt eller salgssted er deaktiveret)
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -738,7 +738,7 @@ components:
           enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, INACTIVE, PAYMENT_PENDING,
                  ALREADY_SETTLED, NOT_CONFIRMED, RECEIPT_EXPIRED, LINK_EXPIRED, WORK_EMAIL_TAKEN,
                  GATEWAY_ERROR, GATEWAY_TIMEOUT, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
-        message: { type: string, example: Betalingen blev afvist. Prøv igen, eller vælg en anden betalingsmetode. }
+        message: { type: string, example: "Betalingen blev afvist. Prøv igen, eller vælg en anden betalingsmetode." }
         details:
           type: array
           items:
@@ -927,10 +927,10 @@ components:
           type: string
           enum: [nets_embedded, nets_hosted, simulated]
           description: |
-            nets_embedded: appens side /pay/{purchaseId} viser Nets' formular med checkout.js og testkort nedenunder.
+            nets_embedded: formålets betalingsside (frokost: /pay/{purchaseId}) viser Nets' formular med checkout.js og testkort nedenunder.
             nets_hosted: reserve; appen viser testkort og sender derefter gæsten til hostedPaymentPageUrl.
             simulated: appens side /simulated/{simulatedPaymentId}.
-        purchaseId: { type: string, format: uuid }
+        purchaseId: { type: string, format: uuid, description: 'Id på formålets post: frokostkøbet (fase 1) eller takeaway-bestillingen (fase 2). Kommer fra handlerens checkoutInfo' }
         amountOre: { type: integer }
         banners:
           type: array
@@ -941,7 +941,7 @@ components:
         netsCheckoutScriptUrl: { type: [string, 'null'], format: uri, description: checkout.js fra Nets' testmiljø; kun nets_embedded }
         hostedPaymentPageUrl: { type: [string, 'null'], format: uri, description: Kun nets_hosted }
         simulatedPaymentId: { type: [string, 'null'], format: uuid, description: Kun simulated }
-        returnUrl: { type: string, format: uri, description: Appens retur-side, der kalder verify }
+        returnUrl: { type: string, format: uri, description: 'Formålets retur-side, der kalder verify (frokost: /lunch/return)' }
 
     Purchase:
       type: object
@@ -1016,7 +1016,7 @@ components:
       required: [simulatedPaymentId, purchaseId, method, amountOre, status, label]
       properties:
         simulatedPaymentId: { type: string, format: uuid }
-        purchaseId: { type: string, format: uuid }
+        purchaseId: { type: string, format: uuid, description: 'Id på formålets post: frokostkøbet eller takeaway-bestillingen (checkoutInfo)' }
         method: { type: string, enum: [mobilepay, apple_pay] }
         amountOre: { type: integer }
         status: { type: string, enum: [created, authorized, charged, declined, cancelled] }

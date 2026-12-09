@@ -43,7 +43,7 @@ Webapplikation som i plan.md: `backend/src/`, `backend/tests/{unit,integration,c
 - [ ] T001 Opret mappestrukturen fra plan.md, "Source Code" (`backend/{migrations,seed,scripts,src,tests/unit,tests/integration,tests/contract,tests/helpers,tests/fixtures}`, `frontend/`, `db/init/`, `load/k6/`, `load/results/`, `tableau/`, `docs/test/`, `docs/tableau/`, `data/kassedata/`, `exports/`) og `.gitignore` med `.env`, `node_modules/`, `data/kassedata/`, `exports/`, `load/results/`, `.expo/` og `dist/` (C7, C10)
 - [ ] T002 Initialisér `backend/package.json` (ESM, Node 22) med `express@5`, `pg`, `node-pg-migrate`, `zod`, `swagger-ui-express`, `yaml`, `jsonwebtoken`, `bcrypt`, `pino`, `pino-http`, `exceljs`, `nodemailer` og devDependencies `vitest`, `supertest`, `ajv`, `ajv-formats`; scripts `start`, `migrate`, `seed`, `import`, `export:tableau`, `test` (C8, C10)
 - [ ] T003 [P] Initialisér Expo i `frontend/` (TypeScript, Expo Router, React Native Web, `react-native-reanimated`, `openapi-typescript` som devDependency) med web-output `static` og PWA-manifest med dansk navn og ikoner i `frontend/app.json` (FR-023, FR-025, R14)
-- [ ] T004 [P] Kopiér `.specify/memory/contracts/openapi-core.yaml` til `backend/openapi.yaml`, og opret `backend/scripts/check-contract.js`, der fejler, hvis en path eller et skema fra `openapi-core.yaml` mangler eller er ændret i `backend/openapi.yaml` (senere faser må kun tilføje) (C8)
+- [ ] T004 [P] Kopiér `.specify/memory/contracts/openapi-core.yaml` til `backend/openapi.yaml`, og opret `backend/scripts/check-contract.js`, der fejler, hvis en path, et skema, et felt eller en enum-værdi fra `openapi-core.yaml` mangler eller er ændret i `backend/openapi.yaml`. Nye paths, skemaer, felter og enum-værdier er tilladt, så senere faser kun kan tilføje (C8, plan2.md K6)
 - [ ] T005 [P] Opret `backend/Dockerfile` (node:22-alpine, `npm ci`) og `backend/docker-entrypoint.sh`: `node-pg-migrate up` → `node seed/index.js`, når `SEED_ON_START=true` → `node src/server.js` (C10)
 - [ ] T006 [P] Opret `frontend/Dockerfile` (multistage: `npx expo export -p web` → nginx) og `frontend/nginx.conf`, der serverer `dist/` med fallback til `index.html` og sender `location /api/` videre til `http://api:3000` (samme origin, ingen CORS) (C8, C10, R14)
 - [ ] T007 [P] Opret `db/init/01-roles.sh`: opretter rollen `tableau_reader` (LOGIN, adgangskode fra `TABLEAU_READER_PASSWORD`), `ALTER ROLE tableau_reader SET default_transaction_read_only = on`, `REVOKE ALL ON SCHEMA public FROM tableau_reader` og databasen `madkastellet_test` til de automatiske tests (FR-032, R10, R12)
@@ -173,13 +173,15 @@ database, fejlformat, login og roller, stamdata-opslag og betalingsmodulet med
   - handleren kaster en fejl i `onConfirmed` → ingen række i `payment_confirmations` og status `pending`; et senere `verify` bekræfter én gang
   - 10 samtidige `verify` → 1 række og ét `charge`
   - en afgjort betaling ændres ikke
+  - `start(tx, …)` kalder ikke gatewayen; `openCheckout(paymentId)` efter commit kalder `createPayment` med `pageUrl` og `returnUrl` fra test-handlerens `checkoutInfo`, og `Checkout.purchaseId` er handlerens `recordId`
 
   (FR-011–FR-014, FR-016, SC-003, C2, C9, C10, C11)
 - [ ] T030 Opret `backend/src/modules/payments/payment.service.js` og `purpose-handlers.js`:
-  - `start({ userId, salesPointId, purpose, guestType, method, amountOre, idempotencyKey })` opretter betalingen i den transaktion, som kalderen giver, og kalder `gateway.createPayment` efter commit.
+  - `start(tx, { userId, salesPointId, purpose, guestType, method, amountOre, idempotencyKey })` opretter betalingen i den transaktion, som kalderen giver, og giver `{ paymentId }`. Den kalder ikke gatewayen.
+  - `openCheckout(paymentId)` kaldes af modulet efter commit: `checkoutInfo`, `gateway.createPayment` med `NETS_TIMEOUT_MS`, gemmer `gateway_payment_id` og giver `Checkout`. Ved timeout er betalingen stadig `pending`, og API'et svarer 504 (plan2.md K5).
   - `verify(paymentId, via)` følger research R4: `FOR UPDATE`, `getPayment`, tjek af reference og beløb, `charge`, og derefter `payment_confirmations` + `confirmed` + handleren i én transaktion.
   - `cancel(paymentId, reason)` og `expire(paymentId)`.
-  - `registerPurposeHandler(purpose, { onConfirmed })`.
+  - `registerPurposeHandler(purpose, { onConfirmed, checkoutInfo })`. `checkoutInfo(paymentId)` giver `{ recordId, pagePath, returnPath, description }`. `openCheckout()` bruger den til `pageUrl`, `returnUrl` og teksten til Nets, og `recordId` bliver `purchaseId` i `Checkout` (plan.md, "Moduler og grænser"; plan2.md K1–K2).
   - Alle overgange bruger `UPDATE … WHERE id = $1 AND status = 'pending'`. Kritiske fejl logges med tid, `requestId` og `paymentId`.
 
   (FR-011–FR-016, C2, C9, C10, R4, R5)
@@ -236,7 +238,7 @@ er. Betal med simuleret MobilePay (swipe) og Apple Pay (to tryk), og se "Simuler
   - `GET /api/lunch/menu` uden `hubId` bruger standard-HUB'en og giver ét element pr. aktivt salgssted med Frokost til 6190 øre for en ekstern gæst.
   - Uden headeren `Idempotency-Key` → 400.
   - Samme nøgle to gange → 200 med samme køb og 1 betaling.
-  - En anden afventende betaling og en ny nøgle → 409 `PAYMENT_PENDING` med `pendingPurchaseId`.
+  - En anden afventende frokostbetaling og en ny nøgle → 409 `PAYMENT_PENDING` med `pendingPurchaseId`. En afventende takeaway-betaling (`purpose = 'takeaway'`) blokerer ikke et frokostkøb (plan2.md K4).
   - `price`, `amount`, `amountOre` eller `guestType` i body → 400 og 0 nye betalinger.
   - Et deaktiveret salgssted → 409 `INACTIVE`.
   - Betalingen gemmer salgssted, gæstetype, metode, `channel`, beløb, `source = 'app'` og `is_test = true`.
@@ -288,14 +290,15 @@ er. Betal med simuleret MobilePay (swipe) og Apple Pay (to tryk), og se "Simuler
   - `GET /api/payments/simulated/{id}` med `label` "… (simuleret) – Testbetaling" og bannerne.
   - `POST …/authorize`: MobilePay kræver `phoneNumber` `^[0-9]{8}$` og `swipeConfirmed: true`. Apple Pay kræver `confirmation` `double_tap`/`biometric`. Nummeret valideres, men gemmes og logges ikke.
   - `POST …/decline`.
+  - `purchaseId` og `returnUrl` i svaret kommer fra formålets `checkoutInfo`, så siden virker for alle formål (plan2.md K2).
   - Kun ejeren har adgang (andre får 404).
 
   (FR-017, FR-017a, C2, C7, R15)
 - [ ] T045 [US1] Opret `backend/src/modules/lunch/lunch.service.js`:
   - `getMenu(user, hubId?)`: standard-HUB'en, ét element pr. aktivt salgssted, prisen fra `catalog.priceFor` og `paymentMethods` med "(simuleret)" efter `GatewayRouter`.
-  - `createPurchase(user, { salesPointId, productId, method }, idempotencyKey)`: aktivt salgssted og produkt; i én transaktion `payments` og `lunch_purchases` med låst beløb og gæstetype; derefter `PaymentService.start`. Gælder samme nøgle, returneres det eksisterende køb. Er en anden betaling `pending`, svares 409 `PAYMENT_PENDING`.
+  - `createPurchase(user, { salesPointId, productId, method }, idempotencyKey)`: aktivt salgssted og produkt; i én transaktion `PaymentService.start(tx, …)` (opretter `payments`) og `lunch_purchases` med låst beløb og gæstetype; efter commit `PaymentService.openCheckout(paymentId)`. Gælder samme nøgle, returneres det eksisterende køb. Er en anden betaling med `purpose = 'lunch'` `pending`, svares 409 `PAYMENT_PENDING` (plan2.md K4).
   - `getPurchase`, `listMine`, `getCheckout`, `cancelPurchase` og `verifyPurchase(via: 'return' | 'status_poll')`.
-  - Registrerer handleren for `purpose = 'lunch'`.
+  - Registrerer handleren for `purpose = 'lunch'` med `onConfirmed` og `checkoutInfo` (`pagePath = /pay/{purchaseId}`, `returnPath = /lunch/return?purchaseId={purchaseId}`, `description = 'Frokost'`).
 
   (FR-002, FR-006–FR-012, FR-014)
 - [ ] T046 [US1] Opret `backend/src/modules/lunch/guest.routes.js` og `backend/src/modules/payments/payment.routes.js`:
@@ -537,7 +540,7 @@ visning a–d.
 
   (FR-031, FR-031a, SC-008, C5, C11)
 - [ ] T085 [P] [US5] Skriv integrationstesten `backend/tests/integration/reporting.test.js`:
-  - `v_sales` har én række pr. bekræftet appbetaling med `source = 'App'`, `is_test = 'Ja'`, `payment_channel` ("Nets testmiljø" eller "Simuleret"), HUB, salgssted, gæstetype, metode, beløb og `occurred_at_local`. Historiske rækker har `source = 'Historisk import'`, `is_test = 'Nej'`, `payment_method = 'Ukendt'` og `payment_channel = 'Ukendt'`.
+  - `v_sales` har én række pr. bekræftet frokostbetaling (`purpose = 'lunch'`) med `source = 'App'`, `is_test = 'Ja'`, `payment_channel` ("Nets testmiljø" eller "Simuleret"), HUB, salgssted, gæstetype, metode, beløb og `occurred_at_local`. Historiske rækker har `source = 'Historisk import'`, `is_test = 'Nej'`, `payment_method = 'Ukendt'` og `payment_channel = 'Ukendt'`.
   - `v_app_payments` har alle statusser.
   - `v_daily_sales` har frokoster pr. HUB, salgssted og dag for begge kilder.
   - `v_quarter_activity` har 12 kvarterer 11.00–13.45.
@@ -569,7 +572,7 @@ visning a–d.
 
   (FR-031, FR-031a, C5, C6)
 - [ ] T089 [US5] Opret migrationen `backend/migrations/005_reporting.js`:
-  - Skemaet `reporting` med `v_sales`, `v_app_payments`, `v_daily_sales`, `v_quarter_activity` og `v_sales_points` som i data-model-fase1.md. Kolonnenavnene er engelske, og værdierne er danske visningsnavne. Manglende værdier vises som "Ukendt".
+  - Skemaet `reporting` med `v_sales`, `v_app_payments`, `v_daily_sales`, `v_quarter_activity` og `v_sales_points` som i data-model-fase1.md. Appdelen af `v_sales` og `v_daily_sales` filtrerer på `purpose = 'lunch'`, så senere formål ikke tælles som frokost (plan2.md K3). Kolonnenavnene er engelske, og værdierne er danske visningsnavne. Manglende værdier vises som "Ukendt".
   - `GRANT USAGE ON SCHEMA reporting` og `GRANT SELECT ON ALL TABLES IN SCHEMA reporting TO tableau_reader`, oprettet kun hvis rollen findes, så testdatabasen også virker.
 
   (FR-029, FR-032, FR-033, FR-034, C5, C6, R10)
@@ -678,7 +681,7 @@ Setup → Foundational ─┬─ US1 ── US2           (MVP)
 - **US5**: T083–T085 og T087 og T090.
 - **Polish**: T093–T095, T097 og T098.
 - **Med 5 i gruppen efter Foundational**: US1-backend, US1/US2-frontend, US3 + US4, US5 (import
-  og Tableau) og fase 2 (takeaway, når tasks2.md er lavet igen).
+  og Tableau) og fase 2 (takeaway, tasks2.md).
 
 ---
 

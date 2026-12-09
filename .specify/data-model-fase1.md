@@ -4,8 +4,7 @@
 
 Fase 1 ejer de fælles tabeller. Fase 2 tilføjer takeaway-tabeller og nye værdier, men ændrer ikke
 betydningen af tabellerne her. Navnene følger spec'ens Key Entities (`Tenant`, `SalesPoint`
-osv.). Fase 2's datamodel ([data-model.md](./data-model.md)) bruger endnu de gamle navne
-(`lessees`, `outlets`) og skal laves igen.
+osv.). Fase 2's datamodel ([data-model.md](./data-model.md), 2026-12-09) bygger på tabellerne her.
 
 **Fælles regler** (C9):
 
@@ -195,9 +194,9 @@ værdierne er de danske visningsnavne.
 
 | View | Indhold | Bruges til |
 |---|---|---|
-| `v_sales` | Én række pr. bekræftet appbetaling (`quantity = 1`) og pr. række i `historical_monthly_sales`. Kolonner: `source` (App / Historisk import), `is_test` (Ja / Nej), `payment_channel` (Nets testmiljø / Simuleret / Ukendt), `sales_type` (Frokost / Andet), `hub`, `sales_point`, `guest_type` (Intern / Ekstern / Ukendt), `payment_method` (Kort / MobilePay / Apple Pay / Ukendt), `quantity`, `amount_ore`, `amount_dkk`, `period_month`, `sales_date` (NULL for månedstal), `occurred_at_local` (NULL for importerede data) | Visning a, b og c; FR-029 |
+| `v_sales` | Én række pr. bekræftet frokostbetaling (`purpose = 'lunch'`, `quantity = 1`) og pr. række i `historical_monthly_sales`. Kolonner: `source` (App / Historisk import), `is_test` (Ja / Nej), `payment_channel` (Nets testmiljø / Simuleret / Ukendt), `sales_type` (Frokost / Andet), `hub`, `sales_point`, `guest_type` (Intern / Ekstern / Ukendt), `payment_method` (Kort / MobilePay / Apple Pay / Ukendt), `quantity`, `amount_ore`, `amount_dkk`, `period_month`, `sales_date` (NULL for månedstal), `occurred_at_local` (NULL for importerede data) | Visning a, b og c; FR-029 |
 | `v_app_payments` | Alle appbetalinger uanset status, med `status` som visningsnavn | FR-029, SC-007 |
-| `v_daily_sales` | Antal frokoster pr. HUB, salgssted, dag og kilde (app: bekræftede betalinger; import: `historical_daily_sales`) | FR-034 |
+| `v_daily_sales` | Antal frokoster pr. HUB, salgssted, dag og kilde (app: bekræftede betalinger med `purpose = 'lunch'`; import: `historical_daily_sales`) | FR-034 |
 | `v_quarter_activity` | Transaktioner pr. HUB, salgssted, måned og kvarter med start 11.00–13.45 (12 kvarterer) | Visning d, SC-009 |
 | `v_sales_points` | HUB, salgssted og antal salgssteder pr. HUB | Note om HUB1 (FR-033) |
 
