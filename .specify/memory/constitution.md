@@ -1,6 +1,8 @@
 <!--
 Versionsforslag 1.0.0 → 2.0.0. Kravet om automatisk QR-kontrol udgår af prototypen.
 Nets testmiljø, digital betalingsbekræftelse og browserdemo erstatter de tidligere demokrav.
+Opdateret 2026-12-09: princip 2 og 7 tillader simulering af betalingsmetoder, som Nets testmiljø
+ikke understøtter, når de vises og registreres som "Simuleret".
 Ændringen afventer gruppens godkendelse.
 -->
 
@@ -50,7 +52,8 @@ funktion mangler en henvisning. En funktion uden en dokumenteret kilde fjernes f
 
 - Backenden SKAL verificere betalingens status hos Nets og knytte bekræftelsen til den
   rigtige transaktion, før appen viser frokosten som betalt eller sender en betalt
-  takeaway-bestilling til køkkenet.
+  takeaway-bestilling til køkkenet. For en simuleret betalingsmetode (princip 7) verificeres
+  status hos den simulerede gateway efter de samme regler.
 - En afvist, afventende eller annulleret betaling MÅ IKKE vise en bekræftelse eller
   blive sendt til køkkenet som betalt.
 - Gentagne bekræftelser af samme betaling SKAL føre til én gemt betalingsbekræftelse
@@ -174,6 +177,9 @@ Kilde = App og Testbetaling = Ja.
 - Vores egen server MÅ IKKE håndtere kortdata, kun tokens og betalingsstatus fra gatewayen.
 - Planen SKAL angive for kort, Apple Pay og MobilePay, hvad der testes i Nets testmiljø,
   hvad der eventuelt simuleres, og hvad der er udskudt.
+- En betalingsmetode, som Nets testmiljø ikke understøtter, må simuleres bag samme
+  adapter-interface. En simuleret betaling SKAL vises og registreres som "Simuleret" og
+  "Testbetaling" og verificeres af den simulerede gateway efter de samme regler som i princip 2.
 
 **Begrundelse:** Prisforskellen mellem interne og eksterne gæster bliver et nyt sted at snyde,
 hvis gæsten selv kan vælge sin gæstetype, eller hvis en mailadresse kan bruges uden at være
@@ -395,4 +401,4 @@ Hvis rammerne skal ændres, kræver det en ændring af constitution.
   constitution, før den gennemføres.
 - Ved review af en pull request tjekker vi, at ændringen overholder constitution.
 
-**Versionsforslag**: 2.0.0 | **Senest vedtagne version**: 1.0.0 (2026-12-04) | **Forslag opdateret**: 2026-12-06
+**Versionsforslag**: 2.0.0 | **Senest vedtagne version**: 1.0.0 (2026-12-04) | **Forslag opdateret**: 2026-12-09
