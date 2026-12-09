@@ -27,7 +27,7 @@ export class GatewayTimeoutError extends GatewayError {
 /* eslint-disable no-unused-vars */
 export class PaymentGateway {
   /** @returns {Promise<{gatewayPaymentId: string, checkoutUrl: string}>} */
-  async createPayment({ paymentId, reference, amountOre, description, returnUrl, cancelUrl, webhookUrl, webhookAuth }) {
+  async createPayment({ paymentId, reference, amountOre, method, description, returnUrl, cancelUrl, webhookUrl, webhookAuth }) {
     throw new Error('not implemented');
   }
 

@@ -36,7 +36,7 @@ export class FakePaymentGateway extends PaymentGateway {
     if (outcome === 'cancelled') p.cancelledOre = p.amountOre;
   }
 
-  async createPayment({ paymentId, reference, amountOre, returnUrl, cancelUrl }) {
+  async createPayment({ paymentId, reference, amountOre, method, description, returnUrl, cancelUrl }) {
     this.calls.push({ op: 'create', paymentId, reference, amountOre });
     if (this.failCreate === 'timeout') throw new GatewayTimeoutError();
     if (this.failCreate === 'error') throw new GatewayError('Fake gateway afviste oprettelsen');
@@ -45,6 +45,8 @@ export class FakePaymentGateway extends PaymentGateway {
       gatewayPaymentId,
       reference,
       amountOre,
+      method,
+      description,
       reservedOre: 0,
       chargedOre: 0,
       cancelledOre: 0,

@@ -57,8 +57,19 @@ Lejerdomæner i testdata: `klp.test` og `oerestad-raadgivning.test`.
 ## Betaling: testgateway eller Nets
 
 `PAYMENT_GATEWAY=fake` (standard) bruger en lille testside i API'et i stedet for Nets. Den virker
-uden internet og bruges til automatiske tests, belastningstest og offline demo. Siden har knapperne
-"Godkend", "Afvis" og "Annullér".
+uden internet og bruges til automatiske tests, belastningstest og offline demo. Der er én simuleret
+side pr. betalingsmetode, og alle er mærket "Testbetaling":
+
+- **Kort:** en kortformular. Tryk "Udfyld testkort" (4111 1111 1111 1111) og "Betal".
+- **MobilePay:** en simuleret telefon med appen. Skriv et telefonnummer (8 cifre), tryk "Fortsæt" og
+  "Godkend".
+- **Apple Pay:** en simuleret telefon med Apple Pay-arket. Tryk "Betal med sideknappen". Rigtig
+  Apple Pay er udskudt, fordi det kræver et offentligt HTTPS-domæne og domæneverificering hos Apple.
+
+Kortnummer og telefonnummer sendes ikke til serveren. Under telefonen ligger testværktøjerne
+"Afvis" og "Annullér", så man kan vise en afvist eller annulleret betaling. Testbetalingerne ligger
+kun i API'ets hukommelse: genstartes API'et, kan en påbegyndt testbetaling ikke åbnes igen. Vent 15
+minutter, eller start forfra med en anden testbruger.
 
 Til demoen mod Nets' testmiljø:
 

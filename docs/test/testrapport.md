@@ -8,7 +8,7 @@ en separat testdatabase (`madkastellet_test`). Se README, afsnittet "Tests", for
 
 | Dato | Del | Testfiler | Tests | Resultat |
 |---|---|---|---|---|
-| 2026-12-08 | Backend (unit, integration, kontrakt) | 24 | 225 | Alle bestået |
+| 2026-12-09 | Backend (unit, integration, kontrakt) | 25 | 231 | Alle bestået |
 | 2026-12-08 | Frontend (beløb, tider, kurv, polling) | 3 | 15 | Alle bestået |
 | 2026-12-08 | Lint og typetjek (backend og frontend) | – | – | Ingen fejl |
 

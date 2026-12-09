@@ -76,6 +76,7 @@ export class PaymentService {
         // Vores betalings-id er referencen hos Nets, så bekræftelsen knyttes til den rigtige transaktion.
         reference: paymentId,
         amountOre: payment.amount_ore,
+        method: payment.method, // bruges kun af testgatewayens simulerede sider
         description,
         returnUrl,
         cancelUrl,
