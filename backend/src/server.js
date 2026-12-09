@@ -1,50 +1,24 @@
-// Opstart: konfiguration → database → migrationer → testdata → jobs → HTTP (C10).
+import app from './app.js';
 import { config } from './config.js';
-import { initDb, query } from './db/index.js';
-import { migrate } from './db/migrate.js';
+import { closeDatabase, pool } from './db/index.js';
 import { logger } from './lib/logger.js';
-import { createApp } from './app.js';
-import { createGateway } from './adapters/payment-gateway/index.js';
-import { SmtpMailSender } from './adapters/mail/MailSender.js';
-import { startPaymentExpiryJob } from './modules/payments/expiry-job.js';
-import { seed } from '../seed/index.js';
-import { withTransaction } from './db/index.js';
+import { seedDatabase } from '../seed/index.js';
+import { startExpiryJob } from './modules/payments/expiry-job.js';
 
-async function ensureTableauReader(cfg) {
-  // Rollen oprettes i migration 003 uden login; adgangskoden kommer fra .env og ligger ikke i git (C7).
-  if (!cfg.TABLEAU_READER_PASSWORD) return;
-  const { rows } = await query(`SELECT 1 FROM pg_roles WHERE rolname = 'tableau_reader'`);
-  if (!rows[0]) return;
-  const pwd = cfg.TABLEAU_READER_PASSWORD.replaceAll("'", "''");
-  await query(`ALTER ROLE tableau_reader WITH LOGIN PASSWORD '${pwd}'`);
+if (config.SEED_ON_START) await seedDatabase();
+if (config.TABLEAU_READER_PASSWORD) {
+  const { rows } = await pool.query("SELECT format('ALTER ROLE tableau_reader LOGIN PASSWORD %L', $1) AS statement", [config.TABLEAU_READER_PASSWORD]);
+  await pool.query(rows[0].statement);
 }
+const stopExpiryJob = config.RUN_JOBS ? startExpiryJob() : () => {};
 
-async function main() {
-  const cfg = config();
-  initDb(cfg);
-  await migrate(cfg.DATABASE_URL, { log: (msg) => logger.debug(msg) });
-  logger.info('Migrationer kørt');
-  if (cfg.SEED_ON_START) {
-    await withTransaction((client) => seed(client));
-    logger.info('Testdata indlæst');
-  }
-  await ensureTableauReader(cfg);
+const server = app.listen(config.PORT, '0.0.0.0', () => logger.info({ port: config.PORT }, 'Madkastellet API er startet'));
 
-  const gateway = createGateway(cfg);
-  const mailSender = new SmtpMailSender({ smtpUrl: cfg.SMTP_URL, from: cfg.MAIL_FROM });
-  const { app, paymentService, modules } = createApp({ cfg, gateway, mailSender });
-
-  if (cfg.RUN_JOBS) {
-    startPaymentExpiryJob(paymentService);
-    modules.takeaway.startJobs?.();
-  }
-
-  app.listen(cfg.PORT, () => {
-    logger.info({ port: cfg.PORT, gateway: cfg.PAYMENT_GATEWAY }, 'API kører; Swagger UI på /api/docs');
-  });
+async function shutdown(signal) {
+  logger.info({ signal }, 'API lukker kontrolleret');
+  stopExpiryJob();
+  server.close(async () => { await closeDatabase(); process.exit(0); });
+  setTimeout(() => process.exit(1), 10000).unref();
 }
-
-main().catch((err) => {
-  logger.fatal({ err: { message: err.message } }, 'API kunne ikke starte');
-  process.exit(1);
-});
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

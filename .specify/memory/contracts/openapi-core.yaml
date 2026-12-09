@@ -33,6 +33,23 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [ok] }, db: { type: string, enum: [ok] } } } } } }
         '503': { $ref: '#/components/responses/Error' }
 
+  /payment-config:
+    get:
+      tags: [payments]
+      security: []
+      summary: Aktivt test-betalingsmiljø, uden hemmeligheder
+      responses:
+        '200':
+          description: Gateway-tilstand til tydelig mærkning i brugerfladen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [gateway, testMode]
+                properties:
+                  gateway: { type: string, enum: [fake, nets_test] }
+                  testMode: { type: boolean, const: true }
+
   /auth/register:
     post:
       tags: [auth]
@@ -231,7 +248,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  outlet: { $ref: '#/components/schemas/Outlet' }
+                  outlet: { $ref: '#/components/schemas/LunchMenuOutlet' }
                   guestType: { $ref: '#/components/schemas/GuestType' }
                   items: { type: array, items: { $ref: '#/components/schemas/ProductWithPrice' } }
         '400': { $ref: '#/components/responses/Error' }
@@ -249,8 +266,8 @@ paths:
       summary: Start køb af én frokost (FR-005, US1 trin 2)
       description: |
         Prisen beregnes af serveren ud fra den bekræftede gæstetype. price, amount og guestType
-        giver 400. Har gæsten en afventende frokostbetaling fra de sidste 15 minutter til samme
-        salgssted, returneres den (200) i stedet for en ny (201).
+        giver 400. Har gæsten allerede en afventende frokostbetaling til samme salgssted,
+        returneres den (200) i stedet for en ny (201), indtil status er afklaret.
       requestBody:
         required: true
         content:
@@ -576,10 +593,10 @@ components:
             user: { $ref: '#/components/schemas/User' }
             csrfToken: { type: string, description: Kun til web; session-token sendes ikke til JavaScript. }
         - type: object
-          required: [user, token]
+          required: [user, accessToken]
           properties:
             user: { $ref: '#/components/schemas/User' }
-            token: { type: string, description: Kun native; opbevares i OS-beskyttet SecureStore. }
+            accessToken: { type: string, description: Kun native; opbevares i OS-beskyttet SecureStore. }
     User:
       type: object
       properties:
@@ -628,7 +645,19 @@ components:
         kind: { type: string, enum: [lunch, takeaway] }
         name: { type: string, example: Frokost }
         description: { type: string }
-        priceOre: { type: integer, example: 6190 }
+        amountOre: { type: integer, example: 6190 }
+        guestType: { $ref: '#/components/schemas/GuestType' }
+    LunchMenuOutlet:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        hub:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
     ProductInput:
       type: object
       additionalProperties: false
@@ -672,9 +701,12 @@ components:
       properties:
         purchaseId: { type: string, format: uuid }
         paymentId: { type: string, format: uuid }
+        gatewayPaymentId: { type: string }
         checkoutUrl: { type: string, format: uri, description: Nets' hostede betalingsside }
         amountOre: { type: integer }
         paymentGateway: { type: string, enum: [nets_test, fake] }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        reused: { type: boolean, description: Afventende betaling er genbrugt for at undgå dobbeltbetaling. }
     Purchase:
       type: object
       properties:
@@ -701,7 +733,7 @@ components:
         purchaseId: { type: string, format: uuid }
         isTest: { type: boolean, const: true }
         paymentGateway: { type: string, enum: [nets_test, fake] }
-        label: { type: string, example: Testbetaling }
+        label: { type: string, enum: [Nets-testbetaling, Simuleret testbetaling] }
         serviceDate: { type: string, format: date }
         hub: { type: string }
         outlet: { type: string }

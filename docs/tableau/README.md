@@ -1,5 +1,10 @@
 # Tableau: forbindelse og dashboard
 
+> **Planlagt design/reference – ikke en aktiv forbindelse.** Tableau-opsætningen, views,
+> credentials og testpåstande nedenfor stammer fra gruppens tidligere implementering. Denne
+> branch har endnu ingen database, reporting-schema, Tableau-bruger eller verificeret Tableau-
+> integration. Brug oplysningerne som krav/reference, og verificér dem igen efter implementering.
+
 Tableau læser direkte fra PostgreSQL med den read-only bruger `tableau_reader`, som kun har
 `SELECT` på skemaet `reporting` og ingen adgang til `public` (persondata, betalingsdetaljer).
 Det er testet automatisk i `backend/tests/integration/reporting-view.test.js`.

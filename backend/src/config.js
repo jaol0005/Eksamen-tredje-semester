@@ -1,54 +1,56 @@
-// Konfiguration pr. miljø via miljøvariabler (C10). Valideres ved opstart, så en manglende
-// hemmelighed giver en tydelig fejl i stedet for en halv opstart.
+import 'dotenv/config';
 import { z } from 'zod';
 
-const schema = z.object({
+const configSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().default(3000),
-  DATABASE_URL: z.string().min(1),
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET skal være mindst 16 tegn'),
-  JWT_EXPIRES_IN: z.string().default('12h'),
-  PAYMENT_GATEWAY: z.enum(['nets', 'fake']).default('fake'),
-  NETS_API_URL: z.string().url().default('https://test.api.dibspayment.eu'),
-  NETS_SECRET_KEY: z.string().default(''),
-  NETS_CHECKOUT_KEY: z.string().default(''),
-  NETS_WEBHOOK_AUTH: z.string().default(''),
-  NETS_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.string().url(),
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
-  DAILY_THEME_SECRET: z.string().min(8, 'DAILY_THEME_SECRET skal være mindst 8 tegn'),
+  JWT_SECRET: z.string().min(32),
+  DAILY_THEME_SECRET: z.string().min(32),
+  PAYMENT_GATEWAY: z.enum(['fake', 'nets_test']).default('fake'),
+  NETS_API_URL: z.string().url().default('https://test.api.dibspayment.eu'),
+  NETS_API_SECRET: z.string().optional().default(''),
+  NETS_WEBHOOK_AUTH: z.string().optional().default(''),
+  NETS_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:8080'),
-  PUBLIC_API_URL: z.string().url().optional(),
-  SMTP_URL: z.string().default('smtp://mail:1025'),
-  MAIL_FROM: z.string().default('Madkastellet <no-reply@madkastellet.test>'),
-  TABLEAU_READER_PASSWORD: z.string().optional(),
-  RUN_JOBS: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((v) => v === 'true'),
-  SEED_ON_START: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((v) => v === 'true'),
-  LOG_LEVEL: z.string().default('info'),
+  WEB_ORIGIN: z.string().url().default('http://localhost:8080'),
+  SMTP_URL: z.string().optional().default(''),
+  TABLEAU_READER_PASSWORD: z.string().optional().default(''),
+  DEMO_PASSWORD: z.string().min(12).optional().default('lokal-demo-skift-mig-2026'),
+  RUN_JOBS: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  SEED_ON_START: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
-export function loadConfig(env = process.env) {
-  const parsed = schema.safeParse(env);
-  if (!parsed.success) {
-    const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-    throw new Error(`Ugyldig konfiguration: ${msg}`);
-  }
-  const cfg = parsed.data;
-  if (cfg.PAYMENT_GATEWAY === 'nets' && !cfg.NETS_SECRET_KEY) {
-    throw new Error('Ugyldig konfiguration: NETS_SECRET_KEY mangler, når PAYMENT_GATEWAY=nets');
-  }
-  cfg.PUBLIC_API_URL ??= `${cfg.PUBLIC_WEB_URL.replace(/\/$/, '')}/api`;
-  return Object.freeze(cfg);
+const result = configSchema.safeParse(process.env);
+if (!result.success) {
+  const issues = result.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`);
+  throw new Error(`Ugyldig miljøkonfiguration:\n${issues.join('\n')}`);
 }
 
-let cached;
-export function config() {
-  cached ??= loadConfig();
-  return cached;
+const values = result.data;
+if (values.PAYMENT_GATEWAY === 'nets_test' && (!values.NETS_API_SECRET || !values.NETS_WEBHOOK_AUTH)) {
+  throw new Error('NETS_API_SECRET og NETS_WEBHOOK_AUTH kræves med PAYMENT_GATEWAY=nets_test.');
 }
+if (values.PAYMENT_GATEWAY === 'nets_test') {
+  if (new URL(values.NETS_API_URL).hostname !== 'test.api.dibspayment.eu') {
+    throw new Error('NetsGateway accepterer kun Nets/Nexi test-endpointet; produktionsendpoints er blokeret.');
+  }
+  if (new URL(values.PUBLIC_WEB_URL).protocol !== 'https:') {
+    throw new Error('Nets-testbetaling kræver en HTTPS-returadresse.');
+  }
+  if (!/^[a-zA-Z0-9]{8,64}$/.test(values.NETS_WEBHOOK_AUTH)) {
+    throw new Error('NETS_WEBHOOK_AUTH skal være 8–64 alfanumeriske tegn ifølge Nets-kontrakten.');
+  }
+}
+if (values.NODE_ENV === 'production' && values.SEED_ON_START) {
+  throw new Error('SEED_ON_START må ikke være aktiveret i production.');
+}
+
+export const config = Object.freeze({
+  ...values,
+  isProduction: values.NODE_ENV === 'production',
+  isTest: values.NODE_ENV === 'test',
+});

@@ -3,40 +3,41 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
+  "engines": { "node": ">=22.13" },
   "scripts": {
+    "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "migrate": "node src/db/migrate.js",
-    "seed": "node seed/index.js",
-    "import": "node src/modules/import/cli.js",
+    "migrate": "node-pg-migrate -m migrations -d DATABASE_URL -t pgmigrations up",
     "test": "vitest run",
+    "test:watch": "vitest",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration tests/contract",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
   "dependencies": {
-    "bcrypt": "^6.0.0",
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^16.6.1",
     "exceljs": "^4.4.0",
-    "express": "^5.3.0",
-    "jsonwebtoken": "^9.0.3",
-    "node-pg-migrate": "^9.0.1",
-    "nodemailer": "^10.6.4",
-    "pg": "^8.23.1",
-    "pino": "^10.4.0",
-    "pino-http": "^11.0.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "node-pg-migrate": "^8.0.3",
+    "nodemailer": "^7.0.10",
+    "pg": "^8.16.3",
+    "pino": "^9.9.4",
+    "pino-http": "^10.5.0",
     "swagger-ui-express": "^5.0.1",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "yaml": "^2.8.1",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.0",
-    "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1",
-    "eslint": "^10.16.0",
-    "globals": "^16.0.0",
-    "prettier": "^3.10.2",
-    "supertest": "^7.3.2",
-    "vitest": "^5.1.2"
+    "@eslint/js": "^9.39.1",
+    "@vitest/coverage-v8": "^3.2.4",
+    "eslint": "^9.39.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "supertest": "^7.1.4",
+    "vitest": "^3.2.4"
   }
 }

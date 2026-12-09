@@ -1,92 +1,56 @@
-// Fælles API-klient: sender token, oversætter fejl til danske beskeder fra backendens `message`, og 401 → login.
-import { storage } from './storage';
+import { Platform } from 'react-native';
+import { API_BASE_URL } from '../config/api';
+import { tokenStorage } from '../auth/storage';
 
-const TOKEN_KEY = 'madkastellet.token';
-// I PWA'en ligger API'et på samme adresse under /api (nginx videresender). I udvikling kan det sættes.
-const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? '/api').replace(/\/$/, '');
+type ApiError = { code: string; message: string; details?: unknown };
+let csrfToken: string | null = null;
+export class HttpError extends Error { constructor(public status: number, public payload: ApiError) { super(payload.message); } }
 
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-    public details: { field?: string; message: string }[] = [],
-  ) {
-    super(message);
-  }
-}
-
-let onUnauthorized: (() => void) | undefined;
-export function setUnauthorizedHandler(handler: () => void) {
-  onUnauthorized = handler;
-}
-
-export const tokenStore = {
-  get: () => storage.get(TOKEN_KEY),
-  set: (token: string) => storage.set(TOKEN_KEY, token),
-  clear: () => storage.remove(TOKEN_KEY),
-};
-
-type Options = { method?: string; body?: unknown; etag?: string; signal?: AbortSignal };
-
-/** Svar med ETag-understøttelse: `notModified` er sand ved 304. */
-export type Conditional<T> = { notModified: true; etag?: string } | { notModified: false; etag?: string; data: T };
-
-async function send(path: string, { method = 'GET', body, etag, signal }: Options): Promise<Response> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = tokenStore.get();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (etag) headers['If-None-Match'] = etag;
-  let res: Response;
-  try {
-    res = await fetch(`${BASE_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
-  } catch {
-    throw new ApiError(0, 'NETWORK', 'Kunne ikke få forbindelse. Tjek din internetforbindelse og prøv igen.');
-  }
-  if (res.status === 401 && token) {
-    tokenStore.clear();
-    onUnauthorized?.();
-  }
-  if (!res.ok && res.status !== 304) {
-    let payload: { code?: string; message?: string; details?: { field?: string; message: string }[] } = {};
-    try {
-      payload = await res.json();
-    } catch {
-      // Ikke-JSON fejl, fx fra proxy.
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  const nativeToken = Platform.OS === 'web' ? null : await tokenStorage.get();
+  if (nativeToken) headers.set('authorization', `Bearer ${nativeToken}`);
+  const anonymousAuth = path === '/auth/login' || path === '/auth/register';
+  if (Platform.OS === 'web' && !anonymousAuth && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    if (!csrfToken) {
+      const csrfResponse = await fetch(`${API_BASE_URL}/auth/csrf`, { credentials: 'include' });
+      if (!csrfResponse.ok) throw new HttpError(csrfResponse.status, await csrfResponse.json());
+      csrfToken = (await csrfResponse.json()).csrfToken;
     }
-    throw new ApiError(
-      res.status,
-      payload.code ?? `HTTP_${res.status}`,
-      payload.message ?? 'Der skete en fejl. Prøv igen om lidt.',
-      payload.details,
-    );
+    headers.set('x-csrf-token', csrfToken!);
   }
-  return res;
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, method, headers, credentials: Platform.OS === 'web' ? 'include' : 'omit' });
+  if (response.status === 204) return undefined as T;
+  const payload = await response.json();
+  if (!response.ok) throw new HttpError(response.status, payload);
+  return payload as T;
 }
 
-export async function api<T>(path: string, options: Options = {}): Promise<T> {
-  const res = await send(path, options);
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+export async function login(email: string, password: string) {
+  const result = await api<{ accessToken?: string; csrfToken?: string; user: User }>('/auth/login', {
+    method: 'POST', body: JSON.stringify({ email, password, platform: Platform.OS === 'web' ? 'web' : 'native' }),
+  });
+  csrfToken = result.csrfToken ?? null;
+  if (result.accessToken) await tokenStorage.set(result.accessToken);
+  return result.user;
 }
 
-export async function apiConditional<T>(path: string, etag?: string): Promise<Conditional<T>> {
-  const res = await send(path, { etag });
-  const newEtag = res.headers.get('ETag') ?? undefined;
-  if (res.status === 304) return { notModified: true, etag: newEtag ?? etag };
-  return { notModified: false, etag: newEtag, data: (await res.json()) as T };
+export async function register(input: { email: string; password: string; name: string; defaultHubId: string }) {
+  const result = await api<{ accessToken?: string; csrfToken?: string; user: User }>('/auth/register', {
+    method: 'POST', body: JSON.stringify({ ...input, platform: Platform.OS === 'web' ? 'web' : 'native' }),
+  });
+  csrfToken = result.csrfToken ?? null;
+  if (result.accessToken) await tokenStorage.set(result.accessToken);
+  return result.user;
 }
 
-export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    const detail = error.details.map((d) => d.message).filter(Boolean);
-    return detail.length ? `${error.message} ${detail.join(' ')}` : error.message;
-  }
-  return 'Der skete en uventet fejl. Prøv igen.';
+export const getMe = () => api<User>('/me');
+
+export async function logout() {
+  try { await api<void>('/auth/logout', { method: 'POST' }); }
+  finally { csrfToken = null; await tokenStorage.clear(); }
 }
 
-export function qs(params: Record<string, string | undefined>): string {
-  const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]).toString();
-  return s ? `?${s}` : '';
-}
+export type User = { id: string; email: string; name: string; role: 'guest' | 'staff' | 'admin'; defaultHubId: string | null; declaredGuestType: 'internal' | 'external'; confirmedGuestType: 'internal' | 'external' };

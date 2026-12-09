@@ -1,39 +1,50 @@
 import { Router } from 'express';
+import { pool } from '../../db/index.js';
+import { authenticate, requireRole, requireMutationProtection } from '../../middleware/auth.js';
+import { validate } from '../../middleware/validate.js';
 import { z } from 'zod';
-import { authenticate, requireRole } from '../../middleware/auth.js';
-import { validate, idParams } from '../../middleware/validate.js';
-import * as svc from './locations.service.js';
 
-const hubInput = z
-  .object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(100), active: z.boolean() })
-  .strict();
-const outletInput = z.object({ hubId: z.uuid(), name: z.string().trim().min(1).max(100), active: z.boolean() }).strict();
+const router = Router();
+const hubInput = z.object({ code: z.string().regex(/^HUB[1-3]$/), name: z.string().trim().min(1).max(120), active: z.boolean().optional() }).strict();
+const outletInput = z.object({ hubId: z.string().uuid(), name: z.string().trim().min(1).max(120), active: z.boolean().optional() }).strict();
 
-export function locationRoutes() {
-  const r = Router();
-  r.get('/hubs', async (req, res) => res.json(await svc.listHubs()));
-  r.get('/outlets', authenticate, validate({ query: z.object({ hubId: z.uuid().optional() }).strict() }), async (req, res) =>
-    res.json(await svc.listOutlets(req.valid.query)),
-  );
-  return r;
-}
+router.get('/hubs', async (_request, response) => {
+  const { rows } = await pool.query(`SELECT h.id, h.code, h.name, h.active,
+      COALESCE(json_agg(json_build_object('id',o.id,'hubId',o.hub_id,'hubCode',h.code,'hubName',h.name,'name',o.name,'active',o.active)) FILTER (WHERE o.id IS NOT NULL), '[]') AS outlets
+    FROM hubs h LEFT JOIN outlets o ON o.hub_id=h.id AND o.active=true
+    WHERE h.active=true GROUP BY h.id ORDER BY h.code`);
+  return response.json(rows);
+});
 
-export function locationAdminRoutes() {
-  const r = Router();
-  r.get('/admin/hubs', async (req, res) => res.json(await svc.listHubs({ includeInactive: true })));
-  r.post('/admin/hubs', validate({ body: hubInput.partial({ active: true }) }), async (req, res) =>
-    res.status(201).json(await svc.createHub(req.valid.body)),
-  );
-  r.patch('/admin/hubs/:id', validate({ params: idParams, body: hubInput.partial() }), async (req, res) =>
-    res.json(await svc.updateHub(req.valid.params.id, req.valid.body)),
-  );
-  r.post('/admin/outlets', validate({ body: outletInput.partial({ active: true }) }), async (req, res) =>
-    res.status(201).json(await svc.createOutlet(req.valid.body)),
-  );
-  r.patch('/admin/outlets/:id', validate({ params: idParams, body: outletInput.partial() }), async (req, res) =>
-    res.json(await svc.updateOutlet(req.valid.params.id, req.valid.body)),
-  );
-  return r;
-}
+router.get('/outlets', authenticate, async (request, response) => {
+  const hubId = request.query.hubId;
+  const { rows } = await pool.query(`SELECT o.id, o.hub_id AS "hubId", o.name, h.code AS "hubCode", h.name AS "hubName"
+    FROM outlets o JOIN hubs h ON h.id=o.hub_id WHERE o.active=true AND h.active=true
+      AND ($1::uuid IS NULL OR o.hub_id=$1) ORDER BY h.code,o.name`, [hubId || null]);
+  return response.json(rows);
+});
 
-export { authenticate, requireRole };
+router.get('/admin/hubs', authenticate, requireRole('admin'), async (_request, response) => {
+  const { rows } = await pool.query(`SELECT h.id,h.code,h.name,h.active,
+    COALESCE(json_agg(json_build_object('id',o.id,'name',o.name,'active',o.active)) FILTER (WHERE o.id IS NOT NULL),'[]') outlets
+    FROM hubs h LEFT JOIN outlets o ON o.hub_id=h.id GROUP BY h.id ORDER BY h.code`);
+  return response.json(rows);
+});
+router.post('/admin/hubs', authenticate, requireMutationProtection, requireRole('admin'), validate(hubInput), async (request, response) => {
+  const { rows } = await pool.query('INSERT INTO hubs (code,name,active) VALUES ($1,$2,COALESCE($3,true)) RETURNING id,code,name,active', [request.body.code,request.body.name,request.body.active]);
+  return response.status(201).json(rows[0]);
+});
+router.patch('/admin/hubs/:id', authenticate, requireMutationProtection, requireRole('admin'), validate(hubInput.partial()), async (request, response) => {
+  const { rows } = await pool.query(`UPDATE hubs SET code=COALESCE($2,code),name=COALESCE($3,name),active=COALESCE($4,active) WHERE id=$1 RETURNING id,code,name,active`, [request.params.id,request.body.code ?? null,request.body.name ?? null,request.body.active ?? null]);
+  return rows[0] ? response.json(rows[0]) : response.status(404).json({ code:'NOT_FOUND',message:'HUB blev ikke fundet.' });
+});
+router.post('/admin/outlets', authenticate, requireMutationProtection, requireRole('admin'), validate(outletInput), async (request, response) => {
+  const { rows } = await pool.query('INSERT INTO outlets (hub_id,name,active) VALUES ($1,$2,COALESCE($3,true)) RETURNING id,hub_id AS "hubId",name,active', [request.body.hubId,request.body.name,request.body.active]);
+  return response.status(201).json(rows[0]);
+});
+router.patch('/admin/outlets/:id', authenticate, requireMutationProtection, requireRole('admin'), validate(outletInput.partial()), async (request, response) => {
+  const { rows } = await pool.query(`UPDATE outlets SET hub_id=COALESCE($2,hub_id),name=COALESCE($3,name),active=COALESCE($4,active) WHERE id=$1 RETURNING id,hub_id AS "hubId",name,active`, [request.params.id,request.body.hubId ?? null,request.body.name ?? null,request.body.active ?? null]);
+  return rows[0] ? response.json(rows[0]) : response.status(404).json({ code:'NOT_FOUND',message:'Salgssted blev ikke fundet.' });
+});
+
+export default router;

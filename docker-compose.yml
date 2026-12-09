@@ -1,83 +1,89 @@
-# Hele løsningen startes med: docker compose up --build (C10)
-# web (PWA) → api (REST + Swagger UI) → db (PostgreSQL); mail fanger verificeringsmails.
-name: madkastellet
+name: madkastellet-fase1-jazmin
 
 services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-madkastellet}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Opret .env ud fra .env.example}
-      POSTGRES_DB: ${POSTGRES_DB:-madkastellet}
+      POSTGRES_DB: madkastellet
+      POSTGRES_USER: madkastellet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Kopiér .env.example til .env og angiv en lokal adgangskode}
     volumes:
-      - db-data:/var/lib/postgresql/data
-      - ./docker/db:/docker-entrypoint-initdb.d:ro
+      - fase1_postgres_data:/var/lib/postgresql/data
     ports:
-      # Tableau forbinder hertil som tableau_reader (kun læseadgang)
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-madkastellet} -d ${POSTGRES_DB:-madkastellet}"]
+      test: ["CMD-SHELL", "pg_isready -U madkastellet -d madkastellet"]
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      DATABASE_URL: postgres://madkastellet:${POSTGRES_PASSWORD}@db:5432/madkastellet
+      JWT_SECRET: ${JWT_SECRET:?Angiv JWT_SECRET i .env}
+      DAILY_THEME_SECRET: ${DAILY_THEME_SECRET:?Angiv DAILY_THEME_SECRET i .env}
+      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-fake}
+      NETS_API_URL: ${NETS_API_URL:-https://test.api.dibspayment.eu}
+      NETS_API_SECRET: ${NETS_API_SECRET:-}
+      NETS_WEBHOOK_AUTH: ${NETS_WEBHOOK_AUTH:-}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8080}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
+      SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-lokal-demo-skift-mig-2026}
+      TABLEAU_READER_PASSWORD: ${TABLEAU_READER_PASSWORD:-}
+      SEED_ON_START: ${SEED_ON_START:-true}
+      RUN_JOBS: ${RUN_JOBS:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      db: { condition: service_healthy }
+      mail: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 15
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        EXPO_PUBLIC_API_URL_WEB: /api
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
   mail:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.27
     ports:
-      - "${MAIL_UI_PORT:-8025}:8025"
+      - "127.0.0.1:8025:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
       timeout: 3s
       retries: 10
 
-  api:
-    build: ./backend
-    env_file: .env
-    environment:
-      PORT: 3000
-    volumes:
-      # Kassedata mountes kun læsbart og ligger ikke i git
-      - ./data/kassedata:/data/kassedata:ro
-    ports:
-      - "${API_PORT:-3000}:3000"
-    depends_on:
-      db:
-        condition: service_healthy
-      mail:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      start_period: 30s
-      retries: 10
-
-  web:
-    build: ./frontend
-    ports:
-      - "${WEB_PORT:-8080}:80"
-    depends_on:
-      api:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-
-  # Belastningstest (C4): docker compose --profile load run --rm k6 run /scripts/lunch.js
   k6:
     image: grafana/k6:latest
     profiles: ["load"]
-    volumes:
-      - ./load/k6:/scripts:ro
-      - ./docs/test:/reports
+    volumes: ["./load/k6:/scripts:ro"]
+    entrypoint: ["k6", "run", "/scripts/lunch.js"]
     environment:
-      API_URL: http://api:3000/api
-    depends_on:
-      api:
-        condition: service_healthy
+      BASE_URL: http://web:8080/api
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-lokal-demo-skift-mig-2026}
+    depends_on: { web: { condition: service_healthy } }
 
 volumes:
-  db-data:
+  fase1_postgres_data:
+    name: madkastellet_jazmin_fase1_postgres_data

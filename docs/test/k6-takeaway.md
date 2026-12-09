@@ -1,5 +1,8 @@
 # Belastningstest: takeaway (k6)
 
+> **Historisk reference – gruppens tidligere implementering.** Tallene nedenfor er ikke
+> belastningstestresultater for denne selvstændige version. Gentag testen, når fase 2 er bygget.
+
 Kørt: 2026-12-08T09:51:54.762Z (UTC) med k6 i Docker Compose mod `http://api:3000/api` (PAYMENT_GATEWAY=fake).
 
 Scenarie: 30 bestillinger pr. minut i 5m (constant-arrival-rate) fra 20 testgæster på HUB2 Kantinen, mens 3 køkkenskærme poller oversigten hvert 10. sekund med ETag.

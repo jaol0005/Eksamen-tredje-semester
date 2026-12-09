@@ -1,5 +1,8 @@
 # Belastningstest: frokostkøb (k6)
 
+> **Historisk reference – gruppens tidligere implementering.** Tallene nedenfor er ikke
+> belastningstestresultater for denne selvstændige version. Gentag testen, når fase 1 er bygget.
+
 Kørt: 2026-12-08T09:46:23.384Z (UTC) med k6 i Docker Compose mod `http://api:3000/api` (PAYMENT_GATEWAY=fake).
 
 Scenarie: 30 køb pr. minut i 5m (constant-arrival-rate) fordelt på 20 testgæster. Hvert køb: menu → start betaling → godkend på testgatewayen → verify → statusopslag → betalingsskærm.

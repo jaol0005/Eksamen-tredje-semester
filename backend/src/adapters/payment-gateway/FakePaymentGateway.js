@@ -1,111 +1,49 @@
-// Test-adapter med styrbare udfald (C8, C11). Bruges i de automatiske tests og i en offline-demo
-// (PAYMENT_GATEWAY=fake), hvor checkoutUrl peger på en lille testside i API'et.
-import crypto from 'node:crypto';
-import { GatewayError, GatewayTimeoutError, PaymentGateway, statusFromSummary } from './PaymentGateway.js';
+import { randomUUID } from 'node:crypto';
+import { config } from '../../config.js';
 
-export const OUTCOMES = ['approved', 'declined', 'cancelled', 'pending', 'timeout', 'amount_mismatch', 'reference_mismatch'];
+const allowed = new Set(['approved', 'declined', 'cancelled', 'pending', 'timeout', 'amount_mismatch', 'reference_mismatch']);
 
-export class FakePaymentGateway extends PaymentGateway {
-  constructor({ checkoutBaseUrl = 'http://localhost:3000/api/fake-gateway/checkout' } = {}) {
-    super();
-    this.checkoutBaseUrl = checkoutBaseUrl;
-    this.payments = new Map();
-    this.calls = [];
-    this.defaultOutcome = 'pending';
-    this.failCreate = null; // 'timeout' | 'error'
-    this.failCharge = null;
+export class FakePaymentGateway {
+  #payments = new Map();
+  #nextOutcome;
+
+  constructor({ nextOutcome = 'approved' } = {}) { this.#nextOutcome = nextOutcome; }
+  hasPayment(gatewayPaymentId) { return this.#payments.has(gatewayPaymentId); }
+  setNextOutcome(outcome) {
+    if (!allowed.has(outcome)) throw new TypeError(`Ukendt FakePaymentGateway-udfald: ${outcome}`);
+    this.#nextOutcome = outcome;
   }
 
-  reset() {
-    this.payments.clear();
-    this.calls = [];
-    this.defaultOutcome = 'pending';
-    this.failCreate = null;
-    this.failCharge = null;
-  }
-
-  /** Sæt udfaldet for en betaling (som om gæsten gjorde noget på betalingssiden). */
-  setOutcome(gatewayPaymentId, outcome) {
-    const p = this.payments.get(gatewayPaymentId);
-    if (!p) throw new Error(`Ukendt betaling ${gatewayPaymentId}`);
-    if (!OUTCOMES.includes(outcome)) throw new Error(`Ukendt udfald ${outcome}`);
-    p.outcome = outcome;
-    if (outcome === 'approved') p.reservedOre = p.amountOre;
-    if (outcome === 'amount_mismatch') p.reservedOre = Math.max(1, p.amountOre - 100);
-    if (outcome === 'reference_mismatch') p.reservedOre = p.amountOre;
-    if (outcome === 'cancelled') p.cancelledOre = p.amountOre;
-  }
-
-  async createPayment({ paymentId, reference, amountOre, returnUrl, cancelUrl }) {
-    this.calls.push({ op: 'create', paymentId, reference, amountOre });
-    if (this.failCreate === 'timeout') throw new GatewayTimeoutError();
-    if (this.failCreate === 'error') throw new GatewayError('Fake gateway afviste oprettelsen');
-    const gatewayPaymentId = `fake_${crypto.randomUUID().replaceAll('-', '')}`;
-    this.payments.set(gatewayPaymentId, {
-      gatewayPaymentId,
-      reference,
-      amountOre,
-      reservedOre: 0,
-      chargedOre: 0,
-      cancelledOre: 0,
-      refundedOre: 0,
-      outcome: this.defaultOutcome,
-      returnUrl,
-      cancelUrl,
-      charges: new Map(),
-    });
-    if (this.defaultOutcome !== 'pending') this.setOutcome(gatewayPaymentId, this.defaultOutcome);
-    return { gatewayPaymentId, checkoutUrl: `${this.checkoutBaseUrl}/${gatewayPaymentId}` };
+  async createPayment(payment) {
+    const outcome = this.#nextOutcome;
+    this.#nextOutcome = 'approved';
+    const gatewayPaymentId = `fake_${randomUUID()}`;
+    const state = { gatewayPaymentId, reference: payment.reference, amountOre: payment.amountOre, outcome, status: 'pending', chargeKey: null };
+    this.#payments.set(gatewayPaymentId, state);
+    const checkoutUrl = new URL(`/fake-checkout/${gatewayPaymentId}?purchaseId=${encodeURIComponent(payment.reference)}`, config.PUBLIC_WEB_URL).toString();
+    return { gateway: 'fake', gatewayPaymentId, checkoutUrl, status: 'pending' };
   }
 
   async getPayment(gatewayPaymentId) {
-    this.calls.push({ op: 'get', gatewayPaymentId });
-    const p = this.payments.get(gatewayPaymentId);
-    if (!p) throw new GatewayError(`Ukendt betaling ${gatewayPaymentId}`);
-    if (p.outcome === 'timeout') throw new GatewayTimeoutError();
+    const payment = this.#payments.get(gatewayPaymentId);
+    if (!payment) throw Object.assign(new Error('Fake-betalingen blev ikke fundet.'), { code: 'GATEWAY_NOT_FOUND' });
+    if (payment.outcome === 'timeout') throw Object.assign(new Error('Simuleret gateway-timeout.'), { code: 'GATEWAY_TIMEOUT' });
+    if (payment.outcome === 'declined' || payment.outcome === 'cancelled') return { status: payment.outcome, reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
+    if (payment.outcome === 'pending') return { status: 'pending', reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
     return {
-      gatewayPaymentId,
-      reference: p.outcome === 'reference_mismatch' ? 'en-anden-reference' : p.reference,
-      amountOre: p.amountOre,
-      reservedOre: p.reservedOre,
-      chargedOre: p.chargedOre,
-      cancelledOre: p.cancelledOre,
-      refundedOre: p.refundedOre,
-      status: statusFromSummary({ ...p, declined: p.outcome === 'declined' }),
+      status: payment.status === 'charged' ? 'charged' : 'reserved',
+      reference: payment.outcome === 'reference_mismatch' ? `${payment.reference}-other` : payment.reference,
+      amountOre: payment.outcome === 'amount_mismatch' ? payment.amountOre + 1 : payment.amountOre,
+      chargedAmountOre: payment.status === 'charged' ? payment.amountOre : 0,
     };
   }
 
-  async charge(gatewayPaymentId, amountOre, idempotencyKey) {
-    this.calls.push({ op: 'charge', gatewayPaymentId, amountOre, idempotencyKey });
-    if (this.failCharge === 'timeout') throw new GatewayTimeoutError();
-    const p = this.payments.get(gatewayPaymentId);
-    if (!p) throw new GatewayError(`Ukendt betaling ${gatewayPaymentId}`);
-    // Samme Idempotency-Key giver samme charge, som hos Nets.
-    if (p.charges.has(idempotencyKey)) return { chargeId: p.charges.get(idempotencyKey) };
-    if (p.cancelledOre > 0 || p.reservedOre < amountOre) throw new GatewayError('Intet reserveret beløb at trække');
-    p.chargedOre += amountOre;
-    const chargeId = `charge_${crypto.randomUUID().slice(0, 8)}`;
-    p.charges.set(idempotencyKey, chargeId);
-    return { chargeId };
-  }
-
-  async cancel(gatewayPaymentId, amountOre) {
-    this.calls.push({ op: 'cancel', gatewayPaymentId, amountOre });
-    const p = this.payments.get(gatewayPaymentId);
-    if (!p) return;
-    if (p.chargedOre > 0) throw new GatewayError('Kan ikke annullere et trukket beløb');
-    p.cancelledOre = p.reservedOre || amountOre;
-    p.outcome = 'cancelled';
-  }
-
-  async refund(gatewayPaymentId, chargeId, amountOre) {
-    this.calls.push({ op: 'refund', gatewayPaymentId, chargeId, amountOre });
-    const p = this.payments.get(gatewayPaymentId);
-    if (!p) return;
-    p.refundedOre += amountOre;
-  }
-
-  callsFor(op) {
-    return this.calls.filter((c) => c.op === op);
+  async charge(gatewayPaymentId, { idempotencyKey }) {
+    const payment = this.#payments.get(gatewayPaymentId);
+    if (!payment) throw Object.assign(new Error('Fake-betalingen blev ikke fundet.'), { code: 'GATEWAY_NOT_FOUND' });
+    if (payment.chargeKey && payment.chargeKey !== idempotencyKey) throw new Error('Charge findes allerede med en anden idempotency key.');
+    payment.chargeKey = idempotencyKey;
+    payment.status = 'charged';
+    return { status: 'charged', chargedAmountOre: payment.amountOre, reference: payment.reference };
   }
 }

@@ -1,63 +1,41 @@
-// Forbindelse til PostgreSQL med timeouts (C10) og en hjælper til databasetransaktioner (C9).
 import pg from 'pg';
+import { config } from '../config.js';
 
-// Beløb og antal er integer; count() og sum() giver bigint, som vi læser som tal.
-pg.types.setTypeParser(20, (v) => Number(v));
-// date-kolonner læses som 'YYYY-MM-DD' i stedet for en Date i lokal tid.
-pg.types.setTypeParser(1082, (v) => v);
+const { Pool } = pg;
 
-let pool;
+// PostgreSQL DATE is a calendar date, not an instant. Keep its ISO text form
+// so JSON/API comparisons are not shifted by JavaScript's UTC Date conversion.
+pg.types.setTypeParser(1082, (value) => value);
 
-export function createPool({ connectionString, statementTimeoutMs, connectTimeoutMs }) {
-  return new pg.Pool({
-    connectionString,
-    max: 20,
-    connectionTimeoutMillis: connectTimeoutMs,
-    statement_timeout: statementTimeoutMs,
-    idle_in_transaction_session_timeout: statementTimeoutMs * 2,
-    options: '-c timezone=UTC',
-  });
-}
+export const pool = new Pool({
+  connectionString: config.DATABASE_URL,
+  statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
+  connectionTimeoutMillis: config.DB_CONNECT_TIMEOUT_MS,
+  application_name: 'madkastellet-api',
+  max: 10,
+});
 
-export function initDb(cfg) {
-  pool = createPool({
-    connectionString: cfg.DATABASE_URL,
-    statementTimeoutMs: cfg.DB_STATEMENT_TIMEOUT_MS,
-    connectTimeoutMs: cfg.DB_CONNECT_TIMEOUT_MS,
-  });
-  return pool;
-}
-
-export function setPool(p) {
-  pool = p;
-}
-
-export function db() {
-  if (!pool) throw new Error('Databasen er ikke initialiseret');
-  return pool;
-}
-
-export async function query(text, params) {
-  return db().query(text, params);
-}
-
-/** Kører fn(client) i én transaktion. Kaster fn, rulles hele ændringen tilbage. */
-export async function withTransaction(fn) {
-  const client = await db().connect();
+export async function withTransaction(work, client = pool) {
+  const connection = client === pool ? await pool.connect() : client;
+  const release = client === pool;
   try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
+    await connection.query('BEGIN');
+    const result = await work(connection);
+    await connection.query('COMMIT');
     return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
+  } catch (error) {
+    await connection.query('ROLLBACK').catch(() => {});
+    throw error;
   } finally {
-    client.release();
+    if (release) connection.release();
   }
 }
 
-export async function closeDb() {
-  if (pool) await pool.end();
-  pool = undefined;
+export async function pingDatabase() {
+  await pool.query('SELECT 1');
+  return true;
+}
+
+export async function closeDatabase() {
+  await pool.end();
 }

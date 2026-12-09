@@ -1,8 +1,7 @@
-// Sidst brugte salgssted huskes på enheden, så det er forvalgt næste gang (FR-002).
-import { storage } from '../api/storage';
+import * as SecureStore from 'expo-secure-store';
 
-const KEY = 'madkastellet.lastOutlet';
-export const lastOutlet = {
-  get: () => storage.get(KEY) ?? undefined,
-  set: (outletId: string) => storage.set(KEY, outletId),
+const KEY = 'madkastellet.last-outlet';
+export const lastOutletStorage = {
+  get: () => SecureStore.getItemAsync(KEY),
+  set: (outletId: string) => SecureStore.setItemAsync(KEY, outletId, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
 };

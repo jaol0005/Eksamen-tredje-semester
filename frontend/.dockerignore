@@ -1,5 +1,7 @@
 node_modules
-dist
 .expo
-npm-debug.log
-.env*
+dist
+coverage
+.env
+.git
+*.log

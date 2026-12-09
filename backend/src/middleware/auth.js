@@ -1,30 +1,81 @@
-// Login med JWT og rollekontrol: manglende/ugyldigt login → 401, forkert rolle → 403 (FR-030, C7).
 import jwt from 'jsonwebtoken';
+import { pool } from '../db/index.js';
 import { config } from '../config.js';
-import { errors } from './errors.js';
+import { forbidden, unauthorized } from '../lib/errors.js';
 
-export function signToken(user) {
-  const cfg = config();
-  return jwt.sign({ sub: user.id, role: user.role }, cfg.JWT_SECRET, { expiresIn: cfg.JWT_EXPIRES_IN });
+const cookieName = '__Host-madkastellet_session';
+
+export function readCookie(header = '', name = cookieName) {
+  const entry = header.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined;
 }
 
-export function authenticate(req, res, next) {
-  const header = req.get('authorization') ?? '';
-  const [scheme, token] = header.split(' ');
-  if (scheme !== 'Bearer' || !token) return next(errors.unauthorized());
+export function issueToken(user, jti) {
+  return jwt.sign({ sub: user.id, role: user.role, jti }, config.JWT_SECRET, { expiresIn: '12h' });
+}
+
+export function setWebSession(response, token) {
+  response.cookie(cookieName, token, {
+    httpOnly: true,
+    secure: !config.isTest,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 12 * 60 * 60 * 1000,
+  });
+}
+
+export function clearWebSession(response) {
+  response.clearCookie(cookieName, { httpOnly: true, secure: !config.isTest, sameSite: 'lax', path: '/' });
+}
+
+export function createCsrfToken(jti) {
+  return jwt.sign({ purpose: 'csrf', jti }, config.JWT_SECRET, { expiresIn: '12h' });
+}
+
+export async function authenticate(request, _response, next) {
+  const bearer = request.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
+  const token = bearer ?? readCookie(request.headers.cookie);
+  if (!token) return next(unauthorized());
+  let claims;
   try {
-    const payload = jwt.verify(token, config().JWT_SECRET);
-    req.user = { id: payload.sub, role: payload.role };
-    return next();
-  } catch {
-    return next(errors.unauthorized());
-  }
+    claims = jwt.verify(token, config.JWT_SECRET);
+  } catch { return next(unauthorized()); }
+  if (typeof claims.sub !== 'string' || typeof claims.jti !== 'string') return next(unauthorized());
+  const { rows } = await pool.query(
+    `SELECT u.id, u.email, u.name, u.role, u.default_hub_id, u.declared_guest_type,
+            u.confirmed_guest_type, s.id AS session_id
+       FROM auth_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL
+        AND s.expires_at > now() AND u.active = true`,
+    [claims.jti, claims.sub],
+  );
+  if (!rows[0]) return next(unauthorized());
+  request.auth = { user: rows[0], jti: claims.jti, isCookie: !bearer };
+  return next();
 }
 
 export function requireRole(...roles) {
-  return (req, res, next) => {
-    if (!req.user) return next(errors.unauthorized());
-    if (!roles.includes(req.user.role)) return next(errors.forbidden());
+  return (request, _response, next) => {
+    if (!request.auth) return next(unauthorized());
+    if (!roles.includes(request.auth.user.role)) return next(forbidden());
     return next();
   };
+}
+
+export function requireMutationProtection(request, _response, next) {
+  if (!request.auth?.isCookie) return next();
+  const origin = request.get('origin');
+  const csrf = request.get('x-csrf-token');
+  try {
+    if (origin !== config.WEB_ORIGIN || !csrf) throw forbidden();
+    const claims = jwt.verify(csrf, config.JWT_SECRET);
+    if (claims.purpose !== 'csrf' || claims.jti !== request.auth.jti) throw forbidden();
+    return next();
+  } catch (error) {
+    return next(error.status ? error : forbidden());
+  }
+}
+
+export function cookieAuth(request) {
+  return Boolean(request.auth?.isCookie);
 }

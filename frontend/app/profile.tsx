@@ -1,0 +1,23 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { api, getMe, type User } from '../src/api/client';
+import { Button } from '../src/components/Button';
+import { Field } from '../src/components/Field';
+import { theme } from '../src/ui/theme';
+
+type Hub = { id:string; code:string; name:string };
+export default function ProfileScreen() {
+  const [user,setUser] = useState<User|null>(null); const [hubs,setHubs] = useState<Hub[]>([]); const [hubId,setHubId] = useState(''); const [declared,setDeclared] = useState<'internal'|'external'>('external'); const [workEmail,setWorkEmail] = useState(''); const [message,setMessage] = useState(''); const [busy,setBusy] = useState(false);
+  useEffect(() => { Promise.all([getMe(),api<Hub[]>('/hubs')]).then(([profile,items]) => { setUser(profile); setHubs(items); setHubId(profile.defaultHubId ?? ''); setDeclared(profile.declaredGuestType); }).catch((error) => setMessage(error instanceof Error ? error.message : 'Kunne ikke hente profilen.')); }, []);
+  async function save() { setBusy(true); setMessage(''); try { const profile = await api<User>('/me',{method:'PATCH',body:JSON.stringify({defaultHubId:hubId,declaredGuestType:declared})}); setUser(profile); setMessage('Din profil er gemt.'); } catch (error) { setMessage(error instanceof Error ? error.message : 'Profilen kunne ikke gemmes.'); } finally { setBusy(false); } }
+  async function verifyEmail() { setBusy(true); setMessage(''); try { await api('/me/guest-type/email-verification',{method:'POST',body:JSON.stringify({email:workEmail})}); setMessage('Vi har sendt et engangslink. Åbn beskeden og følg linket inden for 24 timer.'); } catch (error) { setMessage(error instanceof Error ? error.message : 'Kunne ikke sende bekræftelsesmail.'); } finally { setBusy(false); } }
+  return <ScrollView contentContainerStyle={styles.page}><View style={styles.content}><Link href="/" style={styles.back}>‹ Tilbage</Link><Text style={styles.kicker}>DIN KONTO</Text><Text style={styles.title}>Min profil</Text>{user && <Text style={styles.email}>{user.name} · {user.email}</Text>}
+    <Text style={styles.section}>Din standard-HUB</Text><View style={styles.options}>{hubs.map((hub) => <Pressable key={hub.id} accessibilityRole="button" onPress={() => setHubId(hub.id)} style={[styles.option,hubId===hub.id&&styles.selected]}><Text style={[styles.optionText,hubId===hub.id&&styles.selectedText]}>{hub.code} · {hub.name}</Text></Pressable>)}</View>
+    <Text style={styles.section}>Gæstetype</Text><View style={styles.options}>{(['external','internal'] as const).map((value) => <Pressable key={value} accessibilityRole="button" onPress={() => setDeclared(value)} style={[styles.option,declared===value&&styles.selected]}><Text style={[styles.optionText,declared===value&&styles.selectedText]}>{value==='internal'?'Jeg arbejder hos en lejer':'Ekstern gæst'}</Text></Pressable>)}</View>
+    <Text style={styles.help}>Intern pris gælder først, når arbejds-e-mailen er bekræftet. Din aktuelle bekræftede type er {user?.confirmedGuestType==='internal'?'intern':'ekstern'}.</Text><Button loading={busy} onPress={save}>Gem profil</Button>
+    {declared==='internal' && <View style={styles.verification}><Field label="Arbejds-e-mail hos en lejer" keyboardType="email-address" value={workEmail} onChangeText={setWorkEmail} /><Button variant="secondary" loading={busy} disabled={!workEmail.includes('@')} onPress={verifyEmail}>Send bekræftelseslink</Button></View>}
+    {!!message&&<Text accessibilityRole="alert" style={styles.message}>{message}</Text>}
+  </View></ScrollView>;
+}
+const styles=StyleSheet.create({page:{flexGrow:1,alignItems:'center',padding:22,paddingTop:40},content:{width:'100%',maxWidth:680},back:{color:theme.colors.brand,fontWeight:'700',marginBottom:30},kicker:{color:theme.colors.brand,fontSize:11,fontWeight:'800',letterSpacing:2},title:{color:theme.colors.ink,fontSize:34,fontWeight:'800',marginTop:10},email:{color:theme.colors.muted,marginTop:8},section:{color:theme.colors.ink,fontWeight:'800',marginTop:28,marginBottom:12},options:{flexDirection:'row',flexWrap:'wrap',gap:10},option:{paddingVertical:13,paddingHorizontal:16,borderRadius:18,borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff'},selected:{backgroundColor:'#E8F1EB',borderColor:theme.colors.brand},optionText:{color:theme.colors.ink,fontWeight:'700'},selectedText:{color:theme.colors.brand},help:{color:theme.colors.muted,lineHeight:22,marginVertical:16},verification:{borderTopWidth:1,borderColor:theme.colors.border,marginTop:24,paddingTop:22},message:{color:theme.colors.brand,marginTop:18}});

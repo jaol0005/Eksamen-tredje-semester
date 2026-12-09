@@ -1,182 +1,107 @@
-# Madkastellet – betalingsplatform for kantinerne
+# Madkastellet Kantineplatform
 
-Eksamensprojekt, 3. semester. Gæster betaler frokost på forhånd og viser en betalingsskærm ved
-kassen (fase 1) og bestiller takeaway til afhentning (fase 2). Køkkenet ser betalte bestillinger på
-en tablet, og administrationen vedligeholder HUB'er, salgssteder, produkter, priser og lejere.
-Historiske kassedata og appens salg samles i et read-only skema til Tableau.
+Selvstændig implementering fra bunden på `jazmin-implementation`. Fase 1 etablerer den fælles kerne
+og frokostbetaling; fase 2 er ikke påbegyndt. Constitution 2.1.0 er lokalt godkendt som
+arbejdsgrundlag for denne branch, ikke på vegne af gruppen.
 
-| Del | Teknologi |
-|---|---|
-| Frontend | Expo (React Native Web) som PWA, serveret af nginx |
-| Backend | Node 22, Express 5, OpenAPI 3.1 med Swagger UI |
-| Database | PostgreSQL 17 (migrationer med node-pg-migrate) |
-| Betaling | Nets/Nexi Checkout testmiljø (kort); Apple Pay og MobilePay simuleret med testkort |
-| Drift | Docker Compose (db, api, web, mail, k6) |
+## Start PWA-demonstrationen
 
-Spec Kit-filerne ligger i `.specify/` (constitution, spec, plan, tasks og kontrakter), og de
-vigtigste prompts ligger i `docs/prompts/`.
-
-## Kom i gang
-
-Kræver kun Docker Desktop (Node skal ikke være installeret).
+Forudsætninger: Docker Desktop med Compose, og Node.js 22.13+ til lokale tests.
 
 ```bash
 cp .env.example .env
 ```
 
-Ret mindst `JWT_SECRET`, `DAILY_THEME_SECRET` og `TABLEAU_READER_PASSWORD` i `.env` (fx med
-`openssl rand -hex 32`). Start derefter:
+Gennemgå `.env`. De indbyggede værdier er kun til lokal udvikling; skift de lokale JWT-, tema-,
+database- og demoadgangskoder. Lad `PAYMENT_GATEWAY=fake` være standard til offline demonstration.
+Start herefter:
 
 ```bash
-docker compose up --build
+docker compose up --build -d
+docker compose ps
 ```
 
-| Adresse | Hvad |
-|---|---|
-| http://localhost:8080 | Webappen (gæst, køkken, administration) |
-| http://localhost:8080/api/docs | Swagger UI (API-dokumentation og afprøvning) |
-| http://localhost:3000/api/health | Sundhedstjek for API'et |
-| http://localhost:8025 | Mailpit – her lander bekræftelsesmails til lejermail |
+- PWA: <http://localhost:8080>
+- Swagger UI: <http://localhost:8080/api/docs>
+- Mailpit: <http://localhost:8025>
+- API health: <http://localhost:8080/api/health>
 
-Ved første opstart køres migrationer, og der oprettes testdata (`SEED_ON_START=true`).
-
-### Testbrugere
-
-Alle har adgangskoden `Madkastellet2026!` (kun testdata – findes i `backend/seed/index.js`).
-
-| Mail | Rolle |
-|---|---|
-| `gaest.ekstern@madkastellet.test` | Gæst, ekstern pris (HUB1) |
-| `gaest.intern@klp.test` | Gæst, bekræftet intern (HUB2) |
-| `gaest.angivet@madkastellet.test` | Gæst, har angivet intern, ikke bekræftet (HUB3) |
-| `personale.hub1@madkastellet.test` (også hub2, hub3) | Køkkenpersonale for HUB'ens Kantinen |
-| `admin@madkastellet.test` | Administrator |
-
-Lejerdomæner i testdata: `klp.test` og `oerestad-raadgivning.test`.
-
-## Betaling: testgateway eller Nets
-
-`PAYMENT_GATEWAY=fake` (standard) bruger en lille testside i API'et i stedet for Nets. Den virker
-uden internet og bruges til automatiske tests, belastningstest og offline demo. Siden har knapperne
-"Godkend", "Afvis" og "Annullér".
-
-Til demoen mod Nets' testmiljø:
-
-1. Opret en testkonto hos Nets/Nexi (Easy Checkout) og hent **test secret key** og **test
-   checkout key** under *Company → Integration*.
-2. Sæt i `.env`:
-   ```
-   PAYMENT_GATEWAY=nets
-   NETS_SECRET_KEY=test-secret-key-…
-   NETS_CHECKOUT_KEY=test-checkout-key-…
-   NETS_WEBHOOK_AUTH=<lang tilfældig værdi>
-   ```
-3. `docker compose up -d --build api`.
-4. Betal med et af Nexis testkort fra tabellen på
-   https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-card-processing/ (fremtidig udløbsdato,
-   vilkårlig CVC).
-
-Webhooks sendes kun, når `PUBLIC_WEB_URL` er en HTTPS-adresse. Uden webhooks bekræftes betalingen
-alligevel, fordi appen altid spørger Nets (`verify`), når gæsten kommer tilbage, og et job tjekker
-afventende betalinger hvert 5. minut.
-
-Nøglerne må aldrig committes – `.env` er i `.gitignore`.
-
-## Demo på iPhone (HTTPS-tunnel)
-
-Nets' retur og "Føj til hjemmeskærm" kræver en offentlig HTTPS-adresse. Med Cloudflare Tunnel:
+Kør et gennemgående lokalt smoke-forløb (opretter og rydder kun sin egen tilfældige testbruger og
+betaling i det særskilte fase 1-datavolume):
 
 ```bash
-docker run --rm --network madkastellet_default cloudflare/cloudflared:latest tunnel --url http://web:80
+docker compose exec -T api node tests/smoke/fake-lunch-flow.mjs
 ```
 
-Kopiér adressen (`https://….trycloudflare.com`) til `PUBLIC_WEB_URL` i `.env` og genstart API'et
-med `docker compose up -d api`. Åbn adressen i Safari på iPhonen, log ind som gæst, og vælg
-*Del → Føj til hjemmeskærm*.
+Compose bruger sit eget navngivne volumen `madkastellet_jazmin_fase1_postgres_data`. Undlad
+`docker compose down -v`; behold volumen, hvis du vil bevare fase 1's lokale data. PostgreSQL og
+Mailpit skal være healthy, og API health skal svare `{"status":"ok","db":"ok"}`.
 
-## Demoforløb
+Lokale demobrugere oprettes ved første opstart. Deres fælles adgangskode læses fra `DEMO_PASSWORD`
+i `.env`; adresserne står i `backend/seed/index.js`. Seed kører kun i development og må ikke
+aktiveres i production.
 
-1. **Frokost (fase 1):** Log ind som `gaest.ekstern@…` → *Køb frokost* → vælg salgssted →
-   *Fortsæt til betaling* → *Betal* → godkend → betalingsskærmen vises med "Testbetaling", dato,
-   ur med sekunder og dagens mønster. Rør skærmen for at se ringen.
-2. **Takeaway (fase 2):** *Takeaway* → vælg retter → vælg tid → *Betal* → godkend →
-   bekræftelsen viser T-nummeret og dagens mønster.
-3. **Køkken:** Log ind som `personale.hub1@…` på en tablet → bestillingen dukker op inden for
-   10 sekunder → *Klar* → *Udleveret*. Gæsten ser status "Klar til afhentning".
-4. **Intern pris:** Log ind som `gaest.ekstern@…` → *Profil* → *Jeg arbejder hos en lejer* →
-   `eva@klp.test` → åbn mailen i Mailpit (http://localhost:8025) → linket bekræfter → frokost koster
-   nu 30,95 kr.
-5. **Administration:** Log ind som `admin@…` → ret en pris, deaktivér et salgssted, bekræft
-   `gaest.angivet@…` som intern, ret takeaway-tider.
+## Rapportering og Tableau
 
-De fulde valideringstrin står i `.specify/quickstart.md` (fase 1) og `.specify/quickstart2.md`
-(fase 2).
+PostgreSQL-migrationen opretter `reporting.v_sales`, `v_daily_sales`, `v_quarter_activity` og
+`v_outlets`. Databaseporten er kun bundet til `127.0.0.1:${DB_PORT}`. Sæt en lokal
+`TABLEAU_READER_PASSWORD` i `.env` og genstart API'en for at aktivere Tableau-brugeren. Brug
+`localhost`, port `DB_PORT`, database `madkastellet` og skema `reporting` i Tableau Desktop.
+Brugeren har kun SELECT på rapporteringsvisningerne; historiske kassedata er endnu ikke importeret.
+Den reserverede `data/kassedata/`-mappe indeholder aktuelt ingen eksportfiler.
 
-## Tests
+## Belastningstest
+
+Med `PAYMENT_GATEWAY=fake` og en lokal `DEMO_PASSWORD` kan den fem minutter lange k6-test køres:
 
 ```bash
-./scripts/backend-dev.sh npx vitest run
+docker compose --profile load run --rm k6
 ```
 
-Kører unit-, integrations- og kontrakttests mod en separat testdatabase (`madkastellet_test`, oprettes
-automatisk). Kræver at `db` kører (`docker compose up -d db`). Alternativt, inde i containeren:
-`docker compose run --rm api npm test`.
+Testen opretter en unik midlertidig testbruger og Fake-betalinger; ryd kun den bruger op efter
+testen. Brug ikke Nets-miljøet til k6.
 
-Frontendens logiktests (beløb, tider, kurv, polling):
+### Nets/Nexi testmiljø
+
+Fake er en simuleret betaling uden eksterne nøgler. Nets testmiljø vælges eksplicit med
+`PAYMENT_GATEWAY=nets_test` og kræver en Nets/Nexi testkonto, test API-secret, webhook authorization
+og offentlig HTTPS-returadresse. NetsGateway afviser produktions-endpoints og HTTP-returadresser.
+Sæt kun testnøgler i `.env`; de sendes aldrig til frontend. Faktisk Nets-testkortbetaling er endnu
+ikke verificeret, fordi konto, credentials og registreret HTTPS-endpoint er eksterne afhængigheder.
+Der må ikke bruges rigtige penge.
+
+## Lokale kvalitetskontroller
 
 ```bash
-./scripts/frontend-dev.sh npx vitest run
+cd backend
+npm test
+npm run lint
+cd ../frontend
+npm run typecheck
+EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 npm run export:web
 ```
 
-Lint og typetjek: `./scripts/backend-dev.sh npm run lint` og
-`./scripts/frontend-dev.sh sh -c "npx tsc --noEmit && npx eslint ."`.
+React Native/Expo deler skærme og klientlogik på web, iOS og Android. Web er PWA og demonstreres
+via Docker Compose. Native EAS-profiler, bundle/package identifiers og linking er konfigureret til
+senere builds; signing, enhedsafprøvning og appbutikspublicering er ikke gennemført.
 
-### Belastningstest (k6)
+## Spec Kit-arbejdsgrundlag
 
-```bash
-docker compose --profile load run --rm k6 run /scripts/lunch.js
-```
+- Constitution: `.specify/memory/constitution.md` (2.1.0).
+- Fase 1: `.specify/memory/spec.md`, `plan.md` og `tasks.md`.
+- Fase 2: `.specify/memory/spec2.md`, `plan2.md` og `tasks2.md`.
+- Vælg fase eksplicit: `bash .specify/scripts/bash/phase-context.sh 1 --json` eller `2 --json`.
+- Codex-skills: `.agents/skills/`; `.claude/` er bevaret som reference.
 
-```bash
-docker compose --profile load run --rm k6 run /scripts/takeaway.js
-```
+## Bevarede referencer og data
 
-Rapporterne skrives til `docs/test/k6-lunch.md` og `docs/test/k6-takeaway.md`. Testene opretter
-testgæster og testbetalinger i databasen. Nulstil bagefter med `docker compose down -v` og
-`docker compose up -d`, så demo og Tableau ikke viser belastningsdata.
+- `data/kassedata/` er reserveret til historiske data. Ignorerede lokale filer håndteres ikke af Git.
+- `docs/prompts/` indeholder oprindelig prompthistorik.
+- `docs/tableau/` indeholder rapporteringsreferencer.
+- Ældre `docs/test/` og Analyze-rapporten er historiske resultater fra gruppens kode, ikke tests af
+  denne selvstændige implementering. Nye resultater føres separat i
+  `docs/test/independent-implementation-fase1.md`.
 
-## Import af kassedata
-
-Læg kassesystemets eksportfiler (`HUB1 Kantinen 2026-09-01 - 2026-09-30.xlsx` osv.) i
-`data/kassedata/`. Mappen er i `.gitignore` – filerne må ikke ligge i git. Importér:
-
-```bash
-docker compose exec api npm run import -- /data/kassedata
-```
-
-Samme fil importeres kun én gang (SHA-256). Afstemning: september giver 25.458 frokoster
-(81.367.550 øre) og 1.128 takeaway-retter (4.510.000 øre).
-
-## Tableau
-
-Tableau forbinder direkte til PostgreSQL med den read-only bruger `tableau_reader`, som kun kan læse
-skemaet `reporting`. Se `docs/tableau/README.md`.
-
-## Fejlfinding
-
-- **API'et starter ikke ("password authentication failed")**: databasen blev oprettet med en anden
-  `POSTGRES_PASSWORD`. Kodeordet bruges kun første gang. Nulstil med `docker compose down -v`
-  (sletter data) og start igen.
-- **Betalingen kommer ikke tilbage til appen på iPhonen**: `PUBLIC_WEB_URL` skal være tunnel-adressen,
-  og API'et skal være genstartet efter ændringen.
-
-## Mappestruktur
-
-```
-backend/      Express-API: src/modules (users, locations, catalog, payments, lunch, takeaway, import),
-              migrations/, seed/, tests/ (unit, integration, contract), openapi.yaml
-frontend/     Expo-app: app/ (sider), src/ (API-klient, komponenter, logik), tests/
-load/k6/      Belastningstests
-docs/         prompts/ (promptlog), test/ (testrapporter), tableau/
-.specify/     Spec Kit: constitution, spec, plan, tasks, kontrakter, quickstart
-```
+Historiske kassedata, oprindelige specs og gruppens referencefiler er bevaret; gruppens tidligere
+applikationskode bruges ikke som kilde til den nye implementering. Faktisk produktion, rigtige
+betalinger og offentliggørelse i App Store/Google Play er uden for eksamensprojektets scope.

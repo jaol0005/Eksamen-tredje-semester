@@ -1,5 +1,10 @@
 # Testrapport
 
+> **Historisk reference – gruppens tidligere implementering.** Alle resultater nedenfor blev
+> registreret mod den tidligere gruppeløsning og dens testdata. Applikationskoden er siden fjernet
+> fra denne branch. Rapporten dokumenterer ikke tests for den selvstændige implementering og skal
+> erstattes af nye resultater, når de relevante Tasks er udført.
+
 Rapporten viser, hvilke automatiske tests der dækker hvert testpunkt i constitution princip 11,
 og resultatet af den seneste kørsel. Testene køres mod testgatewayen (`PAYMENT_GATEWAY=fake`) og
 en separat testdatabase (`madkastellet_test`). Se README, afsnittet "Tests", for kommandoerne.

@@ -1,5 +1,8 @@
 # Analyse: fase 1 (spec.md, plan.md, tasks.md) – 2026-12-07
 
+> **Historisk analyse af gruppens tidligere implementeringsgrundlag.** Den blev udført før den
+> selvstændige version og er ikke en aktuel konsistensgodkendelse eller implementeringsstatus.
+
 Kørt efter `/speckit-analyze`-metoden mod constitution forslag 2.0.0. Kun læsning, bortset fra de
 rettelser, der står under "Rettet".
 

@@ -1,139 +1,97 @@
-// Adapter mod Nets/Nexi Checkout Payment API v1 i testmiljøet (research-fase1.md R1).
-// Kun den hostede betalingsside bruges, så vores server aldrig ser kortdata (C7).
-// Status hentes altid med GET /v1/payments/{id}; webhooks er kun et signal (C2).
-//
-// OBS (T017): Felterne er skrevet ud fra Nexi Checkouts dokumentation (læst 2026-12-07/08) og
-// skal afprøves mod gruppens testkonto. Afvigelser noteres i .specify/research-fase1.md (R1).
-import { GatewayError, GatewayTimeoutError, PaymentGateway, statusFromSummary } from './PaymentGateway.js';
+import { config } from '../../config.js';
 
-const VAT_RATE = 2500; // 25,00 % i Nexis format (procent * 100)
+function amountToDkkMinorUnits(amountOre) { return amountOre; }
 
-export class NetsGateway extends PaymentGateway {
-  constructor({ apiUrl, secretKey, timeoutMs = 10000, termsUrl, fetchImpl = fetch }) {
-    super();
-    this.apiUrl = apiUrl.replace(/\/$/, '');
-    this.secretKey = secretKey;
-    this.timeoutMs = timeoutMs;
-    this.termsUrl = termsUrl;
+export class NetsGateway {
+  constructor({ fetchImpl = fetch } = {}) {
     this.fetch = fetchImpl;
+    this.baseUrl = config.NETS_API_URL.replace(/\/$/, '');
   }
 
-  async request(method, path, body, extraHeaders = {}) {
-    let res;
+  async #request(path, { method = 'GET', body, idempotencyKey } = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), config.NETS_TIMEOUT_MS);
     try {
-      res = await this.fetch(`${this.apiUrl}${path}`, {
+      const response = await this.fetch(`${this.baseUrl}${path}`, {
         method,
+        signal: controller.signal,
         headers: {
-          Authorization: this.secretKey,
-          'Content-Type': 'application/json',
+          Authorization: config.NETS_API_SECRET,
           Accept: 'application/json',
-          ...extraHeaders,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey.slice(0, 63) } : {}),
         },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    } catch (err) {
-      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw new GatewayTimeoutError();
-      throw new GatewayError(`Nets kunne ikke kontaktes: ${err.message}`, err);
-    }
-    const text = await res.text();
-    const json = text ? safeJson(text) : {};
-    if (!res.ok) {
-      // Svaret logges ikke i sin helhed; det kan indeholde betalingsoplysninger.
-      throw new GatewayError(`Nets svarede ${res.status} på ${method} ${path.split('/').slice(0, 3).join('/')}`);
-    }
-    return json;
+      const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
+      if (!response.ok) throw Object.assign(new Error(`Nets API svarede HTTP ${response.status}.`), { code: 'NETS_HTTP_ERROR', status: response.status });
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') throw Object.assign(new Error('Nets API svarede ikke inden for tidsgrænsen.'), { code: 'GATEWAY_TIMEOUT' });
+      throw error;
+    } finally { clearTimeout(timeout); }
   }
 
-  async createPayment({ paymentId, reference, amountOre, description, returnUrl, cancelUrl, webhookUrl, webhookAuth }) {
-    const net = Math.round(amountOre / 1.25);
-    const body = {
-      order: {
-        items: [
-          {
-            reference: reference.slice(0, 128),
-            name: (description ?? 'Madkastellet').slice(0, 128),
-            quantity: 1,
-            unit: 'stk',
-            unitPrice: net,
-            taxRate: VAT_RATE,
-            taxAmount: amountOre - net,
-            grossTotalAmount: amountOre,
-            netTotalAmount: net,
-          },
-        ],
-        amount: amountOre,
-        currency: 'DKK',
-        reference,
-      },
-      checkout: {
-        integrationType: 'HostedPaymentPage',
-        returnUrl,
-        cancelUrl,
-        termsUrl: this.termsUrl ?? returnUrl,
-        merchantHandlesConsumerData: true,
-        charge: false,
-      },
-      myReference: paymentId,
-    };
-    // Nets kræver en offentlig HTTPS-adresse til webhooks; uden den er tilbagevenden + verify nok (R1).
-    if (webhookUrl?.startsWith('https://') && webhookAuth) {
-      body.notifications = {
-        webHooks: ['payment.reservation.created.v2', 'payment.cancel.created'].map((eventName) => ({
-          eventName,
-          url: webhookUrl,
-          authorization: webhookAuth,
-        })),
-      };
+  async createPayment(payment) {
+    if (new URL(config.PUBLIC_WEB_URL).protocol !== 'https:') {
+      throw Object.assign(new Error('Nets checkout kræver en registreret HTTPS-returadresse.'), { code: 'NETS_HTTPS_REQUIRED' });
     }
-    const json = await this.request('POST', '/v1/payments', body);
-    if (!json.paymentId || !json.hostedPaymentPageUrl) throw new GatewayError('Nets returnerede ikke paymentId og hostedPaymentPageUrl');
-    return { gatewayPaymentId: json.paymentId, checkoutUrl: json.hostedPaymentPageUrl };
+    const returnUrl = new URL(`/lunch/return?purchaseId=${encodeURIComponent(payment.reference)}`, config.PUBLIC_WEB_URL).toString();
+    const webhookUrl = new URL('/api/payments/webhooks/nets', config.PUBLIC_WEB_URL).toString();
+    const webhooks = new URL(config.PUBLIC_WEB_URL).protocol === 'https:' && config.NETS_WEBHOOK_AUTH
+      ? { webHooks: [{ eventName: 'payment.reservation.created.v2', url: webhookUrl, authorization: config.NETS_WEBHOOK_AUTH }] }
+      : undefined;
+    const result = await this.#request('/v1/payments', {
+      method: 'POST',
+      idempotencyKey: payment.reference,
+      body: {
+        order: {
+          amount: amountToDkkMinorUnits(payment.amountOre),
+          currency: 'DKK',
+          reference: payment.reference,
+          items: [{ reference: 'lunch', name: 'Frokost', quantity: 1, unit: 'pcs', unitPrice: amountToDkkMinorUnits(payment.amountOre), taxRate: 0, taxAmount: 0, grossTotalAmount: payment.amountOre, netTotalAmount: payment.amountOre }],
+        },
+        checkout: {
+          integrationType: 'HostedPaymentPage',
+          returnUrl,
+          cancelUrl: returnUrl,
+          termsUrl: new URL('/terms.html', config.PUBLIC_WEB_URL).toString(),
+          consumerType: { default: 'B2C' },
+        },
+        myReference: payment.reference,
+        ...(webhooks ? { notifications: webhooks } : {}),
+      },
+    });
+    if (!result.paymentId || !result.hostedPaymentPageUrl) throw Object.assign(new Error('Nets oprettede ikke en hosted checkout.'), { code: 'GATEWAY_INVALID_RESPONSE' });
+    return { gateway: 'nets_test', gatewayPaymentId: result.paymentId, checkoutUrl: result.hostedPaymentPageUrl, status: 'pending' };
   }
 
   async getPayment(gatewayPaymentId) {
-    const json = await this.request('GET', `/v1/payments/${encodeURIComponent(gatewayPaymentId)}`);
-    const p = json.payment ?? {};
-    const s = p.summary ?? {};
-    const amountOre = p.orderDetails?.amount ?? 0;
-    const result = {
-      gatewayPaymentId,
-      reference: p.orderDetails?.reference,
-      amountOre,
-      reservedOre: s.reservedAmount ?? 0,
-      chargedOre: s.chargedAmount ?? 0,
-      cancelledOre: s.cancelledAmount ?? 0,
-      refundedOre: s.refundedAmount ?? 0,
-      chargeId: p.charges?.[0]?.chargeId,
+    const result = await this.#request(`/v1/payments/${encodeURIComponent(gatewayPaymentId)}`);
+    const payment = result.payment ?? result;
+    const summary = payment.summary ?? {};
+    const state = payment.status ?? payment.state ?? 'pending';
+    const status = Number(summary.chargedAmount ?? 0) > 0 || /charged|captured|settled/i.test(state) ? 'charged'
+      : /cancel|terminated|abandoned/i.test(state) ? 'cancelled'
+        : /expir/i.test(state) ? 'expired'
+        : /declin|fail|rejected/i.test(state) ? 'declined'
+          : /reserved|authorized|created|pending|checkout/i.test(state) ? 'reserved' : 'pending';
+    return {
+      status,
+      reference: payment.order?.reference ?? payment.orderDetails?.reference ?? payment.myReference ?? payment.reference,
+      amountOre: Number(payment.order?.amount ?? payment.orderDetails?.amount ?? summary.reservedAmount ?? summary.chargedAmount ?? 0),
+      chargedAmountOre: Number(summary.chargedAmount ?? 0),
+      reservedAmountOre: Number(summary.reservedAmount ?? 0),
+      rawStatus: state,
     };
-    result.status = statusFromSummary(result);
-    return result;
   }
 
-  async charge(gatewayPaymentId, amountOre, idempotencyKey) {
-    const json = await this.request(
-      'POST',
-      `/v1/payments/${encodeURIComponent(gatewayPaymentId)}/charges`,
-      { amount: amountOre },
-      { 'Idempotency-Key': idempotencyKey },
-    );
-    return { chargeId: json.chargeId };
-  }
-
-  async cancel(gatewayPaymentId, amountOre) {
-    await this.request('POST', `/v1/payments/${encodeURIComponent(gatewayPaymentId)}/cancels`, { amount: amountOre });
-  }
-
-  async refund(gatewayPaymentId, chargeId, amountOre) {
-    if (!chargeId) throw new GatewayError('Refundering kræver et chargeId');
-    await this.request('POST', `/v1/charges/${encodeURIComponent(chargeId)}/refunds`, { amount: amountOre });
-  }
-}
-
-function safeJson(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return {};
+  async charge(gatewayPaymentId, payment) {
+    const result = await this.#request(`/v1/payments/${encodeURIComponent(gatewayPaymentId)}/charges`, {
+      method: 'POST', idempotencyKey: payment.idempotencyKey,
+      body: { amount: amountToDkkMinorUnits(payment.amountOre) },
+    });
+    const charge = result.charge ?? result;
+    return { status: 'charged', chargedAmountOre: Number(charge.amount ?? payment.amountOre), reference: payment.reference };
   }
 }

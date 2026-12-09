@@ -1,89 +1,49 @@
-// Express-appen: REST API under /api, Swagger UI på /api/docs, /api/health (C8, C10).
-// Afhængigheder (gateway, mail) sprøjtes ind, så testene kan bruge test-adaptere (C8, C11).
-import fs from 'node:fs';
-import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import express from 'express';
-import { pinoHttp } from 'pino-http';
+import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
-import { query } from './db/index.js';
+import pinoHttp from 'pino-http';
+import { config } from './config.js';
 import { logger } from './lib/logger.js';
-import { authenticate, requireRole } from './middleware/auth.js';
-import { errorHandler, notFoundHandler, errors } from './middleware/errors.js';
-import { PaymentService } from './modules/payments/payment.service.js';
-import { webhookRoutes } from './modules/payments/webhook.routes.js';
-import { fakeCheckoutRoutes } from './modules/payments/fake-checkout.routes.js';
-import { userRoutes } from './modules/users/routes.js';
-import { userAdminRoutes } from './modules/users/admin.routes.js';
-import { locationRoutes, locationAdminRoutes } from './modules/locations/routes.js';
-import { catalogRoutes, catalogAdminRoutes } from './modules/catalog/routes.js';
-import { lunchModule } from './modules/lunch/index.js';
-import { takeawayModule } from './modules/takeaway/index.js';
+import { errorHandler } from './lib/errors.js';
+import { pingDatabase } from './db/index.js';
+import userRoutes from './modules/users/routes.js';
+import userAdminRoutes from './modules/users/admin.routes.js';
+import catalogAdminRoutes from './modules/catalog/admin.routes.js';
+import locationRoutes from './modules/locations/routes.js';
+import lunchRoutes from './modules/lunch/guest.routes.js';
+import webhookRoutes from './modules/payments/webhook.routes.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-export const openapiPath = path.resolve(here, '../openapi.yaml');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.locals.logger = logger;
+app.use(pinoHttp({ logger, redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-csrf-token'] }));
+app.use(helmet({ contentSecurityPolicy: config.NODE_ENV === 'development' ? false : undefined }));
+app.use(express.json({ limit: '128kb' }));
 
-export function loadOpenApi() {
-  return YAML.parse(fs.readFileSync(openapiPath, 'utf8'));
-}
+app.get('/api/health', async (_request, response) => {
+  try { await pingDatabase(); return response.json({ status: 'ok', db: 'ok' }); }
+  catch { return response.status(503).json({ status: 'error', db: 'unavailable' }); }
+});
+app.get('/api/payment-config', (_request, response) => response.json({ gateway: config.PAYMENT_GATEWAY, testMode: true }));
 
-export function createApp({ cfg, gateway, mailSender }) {
-  const paymentService = new PaymentService({
-    gateway,
-    gatewayName: cfg.PAYMENT_GATEWAY,
-    publicWebUrl: cfg.PUBLIC_WEB_URL,
-    publicApiUrl: cfg.PUBLIC_API_URL,
-    webhookAuth: cfg.NETS_WEBHOOK_AUTH,
-  });
+const contractPath = path.resolve(__dirname, '../openapi.yaml');
+const openapi = YAML.parse(await readFile(contractPath, 'utf8'));
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapi, { explorer: true }));
+app.get('/api/openapi.json', (_request, response) => response.json(openapi));
+app.use('/api/auth', userRoutes);
+app.use('/api', userRoutes);
+app.use('/api', userAdminRoutes);
+app.use('/api', catalogAdminRoutes);
+app.use('/api', locationRoutes);
+app.use('/api', lunchRoutes);
+app.use('/api', webhookRoutes);
+app.use((_request, _response, next) => next(Object.assign(new Error('Endpointet findes ikke.'), { status: 404, code: 'NOT_FOUND' })));
+app.use(errorHandler);
 
-  const app = express();
-  app.disable('x-powered-by');
-  app.set('trust proxy', 1);
-  app.use(express.json({ limit: '100kb' }));
-  if (cfg.NODE_ENV !== 'test') {
-    app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
-  }
-
-  const api = express.Router();
-
-  api.get('/health', async (req, res) => {
-    try {
-      await query('SELECT 1');
-      res.json({ status: 'ok', db: 'ok' });
-    } catch {
-      throw errors.unavailable('Databasen svarer ikke.');
-    }
-  });
-
-  const spec = loadOpenApi();
-  api.use('/docs', swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'Madkastellet API' }));
-  api.get('/openapi.json', (req, res) => res.json(spec));
-
-  api.use(userRoutes({ mailSender }));
-  api.use(locationRoutes());
-  api.use(catalogRoutes());
-  api.use(webhookRoutes({ paymentService, webhookAuth: cfg.NETS_WEBHOOK_AUTH }));
-  if (cfg.PAYMENT_GATEWAY === 'fake') api.use(fakeCheckoutRoutes({ gateway }));
-
-  // Moduler for frokost og takeaway (fase 3 kan tilføjes på samme måde uden at ændre kernen).
-  const lunch = lunchModule({ paymentService });
-  const takeaway = takeawayModule({ paymentService });
-  api.use(lunch.routes);
-  api.use(takeaway.routes);
-
-  // Admin og personale bag fælles rollekontrol: 401 uden login, 403 ved forkert rolle (FR-030).
-  const admin = express.Router();
-  admin.use('/admin', authenticate, requireRole('admin'));
-  admin.use(locationAdminRoutes());
-  admin.use(catalogAdminRoutes());
-  admin.use(userAdminRoutes());
-  admin.use(takeaway.adminRoutes);
-  api.use(admin);
-
-  api.use(notFoundHandler);
-  api.use(errorHandler);
-  app.use('/api', api);
-
-  return { app, paymentService, modules: { lunch, takeaway } };
-}
+export default app;

@@ -51,19 +51,19 @@ Webapplikation: `backend/src/`, `backend/tests/`, `backend/migrations/`, `fronte
 
 **⚠️ CRITICAL**: Ingen user story kan begynde, før denne fase er færdig.
 
-- [ ] T006 Opret `backend/src/config.js` med validering af miljøvariabler og gatewayvalg samt `backend/src/db/index.js` med pool, `withTransaction()`, `statement_timeout` og forbindelsestimeout (C9, C10)
-- [ ] T007 [P] Opret `backend/src/lib/time.js` (UTC ↔ `Europe/Copenhagen`, `danishDate()`) med unit test af kl. 11.30 i sep. og efter 25. okt. 2026 i `backend/tests/unit/time.test.js` (FR-025, C5)
-- [ ] T008 [P] Opret `backend/src/lib/money.js` (øre-heltal, formatering "61,90 kr.") med unit test (C9)
-- [ ] T009 Opret `backend/migrations/001_core.js` med brugere, gæstetype, `auth_sessions`, steder, produkter/priser og `payments`; status er `pending|confirmed|failed`, `failure_reason` er `declined|cancelled|expired|amount_mismatch`, `gateway` er `nets_test|fake`, og gatewayreference er unik (FR-024, FR-030, C7, C9)
+- [x] T006 Opret `backend/src/config.js` med validering af miljøvariabler og gatewayvalg samt `backend/src/db/index.js` med pool, `withTransaction()`, `statement_timeout` og forbindelsestimeout (C9, C10)
+- [x] T007 [P] Opret `backend/src/lib/time.js` (UTC ↔ `Europe/Copenhagen`, `danishDate()`) med unit test af kl. 11.30 i sep. og efter 25. okt. 2026 i `backend/tests/unit/time.test.js` (FR-025, C5)
+- [x] T008 [P] Opret `backend/src/lib/money.js` (øre-heltal, formatering "61,90 kr.") med unit test (C9)
+- [x] T009 Opret `backend/migrations/001_core.js` med brugere, gæstetype, `auth_sessions`, steder, produkter/priser og `payments`; status er `pending|confirmed|failed`, `failure_reason` er `declined|cancelled|expired|amount_mismatch`, `gateway` er `nets_test|fake`, og gatewayreference er unik (FR-024, FR-030, C7, C9)
 - [ ] T010 [P] Opret `backend/src/middleware/auth.js` med JWT + aktiv/revokeret `auth_sessions`-kontrol og `requireRole()` (401/403), samt `backend/src/middleware/errors.js` med dansk `{code,message}`-fejlformat (FR-030, FR-034, C7, C8)
-- [ ] T011 [P] Opret `backend/src/middleware/validate.js` med zod `strict()` → 400 med danske beskeder pr. felt (FR-004, FR-030)
+- [x] T011 [P] Opret `backend/src/middleware/validate.js` med zod `strict()` → 400 med danske beskeder pr. felt (FR-004, FR-030)
 - [ ] T012 Opret `backend/src/app.js`/`server.js` og API/service/data-access-lag med central fejlhåndtering, healthcheck, Swagger UI fra `backend/openapi.yaml`, migrations-on-start og Pino redaction for `authorization`, `cookie`, `password`, `token` og secrets (FR-011, C7–C10)
-- [ ] T013 Opret `backend/src/modules/users/` med register/login, `/api/auth/csrf`, logout og `/api/me`; web auth sætter HttpOnly cookie uden JWT i JSON og kræver sessionbundet CSRF-token + valideret Origin ved mutationer; native auth returnerer bearer-token (FR-001, FR-002, FR-034, C7)
+- [x] T013 Opret `backend/src/modules/users/` med register/login, `/api/auth/csrf`, logout og `/api/me`; web auth sætter HttpOnly cookie uden JWT i JSON og kræver sessionbundet CSRF-token + valideret Origin ved mutationer; native auth returnerer bearer-token (FR-001, FR-002, FR-034, C7)
 - [ ] T014 [P] Opret `backend/src/modules/locations/` med `GET /api/hubs` (inkl. salgssteder) og `GET /api/outlets?hubId=` (FR-002, C9)
 - [ ] T015 [P] Opret `backend/tests/integration/payments-verify.test.js` mod Fake: alle statusser, amount/reference mismatch, timeout, rollback, samtidige verify og dubleret webhook; kræv `confirmed` kun efter verificeret charge (FR-007–FR-011, SC-003, C2, C11)
-- [ ] T016 Opret `backend/src/adapters/payment-gateway/PaymentGateway.js` og Fake-adapter med styrbare success/declined/cancelled/pending/timeout/mismatch; returnér altid gatewayklassifikation `fake` (FR-012, C8, C11)
+- [x] T016 Opret `backend/src/adapters/payment-gateway/PaymentGateway.js` og Fake-adapter med styrbare success/declined/cancelled/pending/timeout/mismatch; returnér altid gatewayklassifikation `fake` (FR-012, C8, C11)
 - [ ] T017 Opret `backend/src/adapters/payment-gateway/NetsGateway.js` mod officielle test API, Hosted Payment Page og `Idempotency-Key` på charge; håndtér create-timeout uden ukritisk retry og notér verificerede kontoafvigelser i `.specify/research-fase1.md` (FR-005, FR-010, FR-011, C2)
-- [ ] T018 Opret `backend/src/modules/payments/payment.service.js`: transaktionel/idempotent verify, verificér reference, beløb og `chargedAmount` før `confirmed`; usikker status forbliver `pending`; sæt `failure_reason` kun på verificeret udfald (FR-007–FR-011, C2, C9, C10)
+- [x] T018 Opret `backend/src/modules/payments/payment.service.js`: transaktionel/idempotent verify, verificér reference, beløb og `chargedAmount` før `confirmed`; usikker status forbliver `pending`; sæt `failure_reason` kun på verificeret udfald (FR-007–FR-011, C2, C9, C10)
 - [ ] T019 Opret `backend/src/modules/payments/webhook.routes.js` med HTTPS-only deployment, konstant-tidskontrol af Authorization, hurtig 200-ACK, deduplikering og fælles `verify()`-flow; webhookpayload er aldrig sandhedskilde (FR-007, C2)
 - [ ] T020 Opret `backend/src/modules/payments/expiry-job.js`; sæt kun `failed/expired`, når Nets har bekræftet annullering/udløb, ellers behold `pending`; gør job idempotent i `backend/src/server.js` (FR-008, FR-011, research-fase1 R6)
 - [ ] T021 Opret `backend/seed/index.js` med HUB1–3, de fem salgssteder, to lejere med maildomæner og testbrugere: ekstern gæst, intern gæst (bekræftet), gæst der har angivet intern uden bekræftelse, personale og admin (C10)
@@ -94,8 +94,8 @@ Nets-testkort og end-to-end verificering afventer ekstern testkontoopgave T082�
 
 - [ ] T029 [US1] Migration `backend/migrations/002_lunch.js`: `lunch_purchases` (UNIQUE `payment_id`, `service_date`) (FR-009, data-model-fase1.md)
 - [ ] T030 [US1] Opret `backend/src/modules/lunch/lunch.service.js`: `getMenu()`, `createPurchase()` (aktivt salgssted og produkt, serverpris via `catalog.priceFor()`, genbrug af afventende betaling, `PaymentService.start()`), `getPurchase()`, `listMine()` og registrering af `onConfirmed`-hook for `lunch` (FR-004, FR-005, FR-007, FR-009, FR-016)
-- [ ] T031 [US1] Opret `backend/src/modules/lunch/guest.routes.js` med menu, purchases, purchases/mine, purchases/{id} og purchases/{id}/verify samt zod-skemaer (FR-005–FR-008, FR-030)
-- [ ] T032 [US1] Flet `contracts/openapi-core.yaml` ind i `backend/openapi.yaml`; fase 2's `/admin/products`, `/admin/prices` og webhook udvider de samme paths og må ikke definere dem igen (C8)
+- [x] T031 [US1] Opret `backend/src/modules/lunch/guest.routes.js` med menu, purchases, purchases/mine, purchases/{id} og purchases/{id}/verify samt zod-skemaer (FR-005–FR-008, FR-030)
+- [x] T032 [US1] Flet `contracts/openapi-core.yaml` ind i `backend/openapi.yaml`; fase 2's `/admin/products`, `/admin/prices` og webhook udvider de samme paths og må ikke definere dem igen (C8)
 - [ ] T033 [US1] Udvid `backend/seed/index.js` med produktet Frokost (`kind = 'lunch'`) og priserne intern 3.095 øre og ekstern 6.190 øre (Prisoversigt.xlsx, spec Assumptions, C10)
 - [ ] T034 [P] [US1] Opret `frontend/app/(guest)/index.tsx` (forside med "Køb frokost") og `frontend/app/(guest)/lunch/index.tsx`: standard-HUB og sidst brugte salgssted forvalgt, mulighed for at skifte salgssted, frokost med pris (trin 1) (FR-002, FR-006, FR-031)
 - [ ] T035 [US1] Opret `frontend/app/(guest)/lunch/pay.tsx` med tydeligt valg `nets_test`/Fake og Nets Hosted Payment Page samt `frontend/app/(guest)/lunch/return.tsx` med sikkert verify/resume og API-polling med backoff; vis korrekt dansk status og ingen bekræftelse ved retur alene (FR-006–FR-012, FR-031, research-fase1 R5)
@@ -120,7 +120,7 @@ udtryk; tidligere køb og ubekræftede køb kan ikke åbnes.
 
 ### Implementation for User Story 2
 
-- [ ] T039 [US2] Opret `backend/src/lib/daily-theme.js` (HMAC-SHA256 af dansk dato, 12 paletter, 24 symboler, mønster-seed, ingen ens palet to dage i træk) (FR-014, research-fase1.md R4)
+- [x] T039 [US2] Opret `backend/src/lib/daily-theme.js` (HMAC-SHA256 af dansk dato, 12 paletter, 24 symboler, mønster-seed, ingen ens palet to dage i træk) (FR-014, research-fase1.md R4)
 - [ ] T040 [US2] Tilføj `GET /api/lunch/purchases/{id}/receipt` og `canShowReceipt` i `listMine()` i `backend/src/modules/lunch/` (FR-013, FR-016)
 - [ ] T041 [P] [US2] Opret `frontend/src/components/DailyThemePattern.tsx` (animeret mønster i dagens farver og symbol) og `frontend/src/components/PaymentScreen.tsx` (fuldskærm, "Testbetaling", stor dato, HUB og salgssted, ur med sekunder, ringeffekt ved berøring, læsbar på afstand) (FR-010, FR-013–FR-015, C3)
 - [ ] T042 [US2] Opret `frontend/app/(guest)/lunch/[purchaseId].tsx`, der åbnes automatisk fra `return.tsx` ved `confirmed` og kun viser skærmen, når `receipt` svarer 200 (FR-006, FR-008, FR-013)
@@ -221,7 +221,7 @@ alle tre HUB'er, kilder kan skelnes, september afstemmer.
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T061 [P] Opret `load/k6/lunch.js` (30 køb/min i 5 min, p95 < 2000 ms for statusopslag) og kør den; gem rapporten i `docs/test/k6-lunch.md` (FR-020, SC-002, research-fase1.md R7)
+- [x] T061 [P] Opret `load/k6/lunch.js` (30 køb/min i 5 min, p95 < 2000 ms for statusopslag) og kør den; gem rapporten i `docs/test/independent-implementation-fase1.md`, og bevar gruppens `docs/test/k6-lunch.md` som historisk reference (FR-020, SC-002, research-fase1.md R7)
 - [ ] T062 [P] Gennemgå danske fejlbeskeder i `frontend/src/` og afprøv gæste-/adminsider fra `frontend/app/` på mobil, tablet og computer; registrér resultat i `docs/test/platform-review.md` (FR-031, C4)
 - [ ] T063 [P] Gennemgå logs fra `backend/src/` for adgangskoder, tokens, cookies, kortdata og personoplysninger; kontrollér secrets i git-historikken og dokumentér fund i `docs/test/security-review.md` (C7)
 - [ ] T064 EKSTERN AFHÆNGIGHED (Nets-konto): Gennemfør `.specify/quickstart.md` Nets-testkortflow på iPhone med registreret HTTPS URL; dokumentér faktisk dato, gateway, status, resultat og afvigelser i `docs/test/nets-demo.md`; kontrollér BPMN-krav om køkken og eksisterende kasse (FR-012, FR-017–FR-019, FR-032, SC-004, SC-005, C3, C10, C11)

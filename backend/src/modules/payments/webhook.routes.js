@@ -1,34 +1,26 @@
-// Webhook fra Nets (T019). Indholdet bruges kun som signal: status hentes altid hos Nets med
-// PaymentService.verify() (C2). Authorization-headeren skal svare til NETS_WEBHOOK_AUTH.
-import crypto from 'node:crypto';
 import { Router } from 'express';
-import { query } from '../../db/index.js';
-import { errors } from '../../middleware/errors.js';
+import { timingSafeEqual } from 'node:crypto';
+import { config } from '../../config.js';
+import { PaymentService } from './payment.service.js';
+import { pool } from '../../db/index.js';
 import { logger } from '../../lib/logger.js';
 
-function safeEqual(a, b) {
-  const ab = Buffer.from(a ?? '');
-  const bb = Buffer.from(b ?? '');
-  return ab.length === bb.length && ab.length > 0 && crypto.timingSafeEqual(ab, bb);
+const router = Router();
+const paymentService = new PaymentService();
+function safeEqual(left, right) {
+  const a = Buffer.from(left ?? ''); const b = Buffer.from(right ?? '');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
-
-export function webhookRoutes({ paymentService, webhookAuth }) {
-  const r = Router();
-  r.post('/payments/webhooks/nets', async (req, res) => {
-    if (!safeEqual(req.get('authorization'), webhookAuth)) throw errors.unauthorized('Ugyldig webhook-godkendelse.');
-    const gatewayPaymentId = req.body?.data?.paymentId ?? req.body?.paymentId;
-    if (typeof gatewayPaymentId === 'string') {
-      const { rows } = await query(`SELECT id FROM payments WHERE gateway_payment_id = $1`, [gatewayPaymentId]);
-      if (rows[0]) {
-        try {
-          await paymentService.verify(rows[0].id);
-        } catch (err) {
-          // Nets prøver igen ved fejl; vi svarer 200 og lader næste verify gøre arbejdet færdigt.
-          logger.error({ paymentId: rows[0].id, err: { message: err.message } }, 'Verificering fra webhook fejlede');
-        }
-      }
-    }
-    res.status(200).json({ received: true });
-  });
-  return r;
-}
+router.post('/payments/webhooks/nets', async (request, response) => {
+  if (!safeEqual(request.get('authorization'), config.NETS_WEBHOOK_AUTH) || !config.NETS_WEBHOOK_AUTH) {
+    return response.status(401).json({ code: 'UNAUTHORIZED', message: 'Webhook kunne ikke autentificeres.' });
+  }
+  const gatewayPaymentId = request.body?.data?.paymentId;
+  if (!gatewayPaymentId || typeof gatewayPaymentId !== 'string') return response.status(200).end();
+  const { rows } = await pool.query('SELECT lp.id FROM payments p JOIN lunch_purchases lp ON lp.payment_id=p.id WHERE p.gateway_payment_id=$1', [gatewayPaymentId]);
+  response.status(200).end();
+  if (rows[0]) setImmediate(() => paymentService.verifyByPurchaseId(rows[0].id).catch((error) => {
+    logger.warn({ paymentId: gatewayPaymentId, code: error.code }, 'Webhook-verificering kunne ikke gennemføres; betalingen forbliver afventende');
+  }));
+});
+export default router;

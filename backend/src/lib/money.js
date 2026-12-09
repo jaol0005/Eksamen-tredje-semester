@@ -1,14 +1,9 @@
-// Beløb er altid heltal i øre (C9). Formatering til danske kroner sker kun ved visning.
-export function assertOre(value) {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    throw new TypeError(`Beløb skal være et ikke-negativt heltal i øre, fik ${value}`);
-  }
-  return value;
+export function formatOre(amountOre) {
+  if (!Number.isSafeInteger(amountOre)) throw new TypeError('Beløb skal være et helt antal øre.');
+  return new Intl.NumberFormat('da-DK', { style: 'currency', currency: 'DKK' }).format(amountOre / 100);
 }
 
-const fmt = new Intl.NumberFormat('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-export function formatKr(ore) {
-  assertOre(ore);
-  return `${fmt.format(ore / 100)} kr.`;
+export function assertPositiveOre(amountOre) {
+  if (!Number.isSafeInteger(amountOre) || amountOre <= 0) throw new RangeError('Beløb skal være et positivt heltal øre.');
+  return amountOre;
 }

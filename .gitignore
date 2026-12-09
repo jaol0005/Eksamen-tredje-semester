@@ -2,6 +2,14 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.dump.gz
+*.sqlite
+*.sqlite3
 
 # Afhængigheder og builds
 node_modules/
@@ -12,8 +20,9 @@ coverage/
 web-build/
 *.log
 
-# Kassedata er Madkastellets egne tal og ligger ikke i git
-data/kassedata/*.xlsx
+# Kassedata og lokale udtræk er Madkastellets egne data og ligger ikke i git
+data/kassedata/*
+!data/kassedata/.gitkeep
 
 # System
 .DS_Store

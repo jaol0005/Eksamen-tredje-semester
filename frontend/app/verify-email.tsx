@@ -1,38 +1,17 @@
-// Linket fra bekræftelsesmailen (FR-003). Kræver login, så bekræftelsen knyttes til den rigtige profil.
-import React, { useEffect, useRef, useState } from 'react';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useAuth } from '../src/auth/AuthContext';
-import { api, errorMessage } from '../src/api/client';
-import type { User } from '../src/api/types';
-import { Button, Loading, Notice, Screen, Title } from '../src/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Link, router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { api } from '../src/api/client';
+import { Button } from '../src/components/Button';
+import { theme } from '../src/ui/theme';
 
 export default function VerifyEmailScreen() {
-  const { token } = useLocalSearchParams<{ token?: string }>();
-  const { user, loading, setUser } = useAuth();
-  const [state, setState] = useState<{ ok?: boolean; message?: string }>({});
-  const started = useRef(false);
-
-  useEffect(() => {
-    if (!user || !token || started.current) return;
-    started.current = true;
-    api<User>('/me/guest-type/email-verification/confirm', { method: 'POST', body: { token } })
-      .then((u) => {
-        setUser(u);
-        setState({ ok: true, message: 'Tak! Du er nu bekræftet som intern gæst, og du betaler intern pris.' });
-      })
-      .catch((e) => setState({ ok: false, message: errorMessage(e) }));
-  }, [user, token, setUser]);
-
-  if (loading) return <Loading />;
-  if (!user) return <Redirect href={`/login?next=${encodeURIComponent(`/verify-email?token=${token ?? ''}`)}` as never} />;
-
-  return (
-    <Screen>
-      <Title>Bekræft intern gæst</Title>
-      {!token ? <Notice tone="error">Linket mangler en kode. Bed om et nyt link fra din profil.</Notice> : null}
-      {token && state.ok === undefined ? <Loading label="Bekræfter…" /> : null}
-      {state.message ? <Notice tone={state.ok ? 'success' : 'error'}>{state.message}</Notice> : null}
-      <Button title="Til profil" onPress={() => router.replace('/profile')} />
-    </Screen>
-  );
+  const { token } = useLocalSearchParams<{ token?:string }>(); const consumed=useRef(false); const mounted=useRef(true); const [state,setState]=useState<'loading'|'success'|'error'>('loading'); const [message,setMessage]=useState('Bekræfter arbejds-e-mail…');
+  useEffect(() => () => { mounted.current=false; },[]);
+  useEffect(() => { if (consumed.current) return; if (!token) { setState('error'); setMessage('Linket mangler et engangstoken.'); return; }
+    consumed.current=true; router.replace('/verify-email');
+    api('/me/guest-type/email-verification/confirm',{method:'POST',body:JSON.stringify({token})}).then(() => { if(mounted.current){setState('success');setMessage('Din arbejds-e-mail er bekræftet. Du kan nu bruge intern gæstepris.');} }).catch((error) => { if(mounted.current){setState('error');setMessage(error instanceof Error?error.message:'Linket er udløbet eller allerede brugt.');} });
+  },[token]);
+  return <View style={styles.page}><View style={styles.card}><Text style={styles.kicker}>MADKASTELLET</Text><Text style={styles.title}>{state==='success'?'Tak for bekræftelsen':state==='error'?'Linket kunne ikke bruges':'Bekræfter e-mail'}</Text>{state==='loading'&&<ActivityIndicator style={{margin:22}} color={theme.colors.brand}/>}<Text style={styles.message}>{message}</Text><Link href="/profile" asChild><Button>Tilbage til min profil</Button></Link></View></View>;
 }
+const styles=StyleSheet.create({page:{flex:1,justifyContent:'center',alignItems:'center',padding:22},card:{width:'100%',maxWidth:500,padding:28,borderRadius:24,borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',gap:18},kicker:{color:theme.colors.brand,fontSize:11,fontWeight:'800',letterSpacing:2},title:{color:theme.colors.ink,fontSize:26,fontWeight:'800'},message:{color:theme.colors.muted,lineHeight:22}});
