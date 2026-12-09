@@ -350,10 +350,90 @@ Kør implementeringen fase for fase. Gennemgå og commit efter hver user story.
   Åbne punkter:
   - `pos_name` for HUB2 og HUB3 skal tjekkes mod kassefilernes navne (T023).
   - Lejernavnene i seed ("Nordlys A/S" og "Havblik ApS") er testdata, som AI'en har fundet på.
+- **Fase 1 på Git (2026-12-09):** Arbejdet er committet i to commits på `Kena` og pushet: én for
+  præciseringen af constitution og én for spec, plan og tasks. Gruppen besluttede, at `Kena` er
+  feature-branch for fase 1. Der er ikke oprettet en PR endnu, fordi målbranchen ikke er
+  besluttet. En merge til `DeveloperBranch` giver konflikter i `plan.md`, `tasks.md`,
+  `openapi-core.yaml` og `quickstart.md`.
+- **2.1 Specify (2026-12-09):** `.specify/memory/spec2.md` er skrevet forfra ud fra constitution
+  2.0.0 og fase 1's spec fra 9/12, og `.specify/memory/checklists/requirements-fase2.md` er lavet.
+  - Kildefilerne var ikke vedhæftet (stierne i prompten var pladsholdere). Faktaboksens tal er
+    overtaget fra spec og research fra 7/12:
+    - September: 1.128 stk., 45.100 kr. og 514 bestillinger.
+    - Oktober: 1.000 stk., 40.000 kr. og 454 bestillinger.
+    - 10 varer. Alt bogføres i HUB2 Kantinen.
+  - Indhold:
+    - 5 user stories, FR-001–FR-035, SC-001–SC-010 og 15 edge cases.
+    - Højst 4 trin. Betalingen er den samme som i fase 1, inkl. simuleret MobilePay og Apple Pay.
+  - AI'en tilføjede selv:
+    - "Udsolgt" for personalet (FR-024), så edge casen om en udsolgt ret kan opstå.
+    - Et krav om, at takeaway ikke tælles to gange i importen (FR-031).
+  - AI'en brugte 3 [NEEDS CLARIFICATION]-markører med et anbefalet svar til hver. Gruppen valgte
+    A på alle tre (spec2.md, Clarifications, Session 2026-12-09):
+    1. **Afhentningstider:** intervaller på 15 minutter i et tidsrum, som admin sætter (testdata
+       kl. 15.00–17.00).
+    2. **Bestillingsfrist:** kl. 14.00 samme dag og 5 åbningsdage frem.
+    3. **Intern pris:** samme pris for alle (40 kr.), gemt pr. gæstetype.
+
+  Checklisten er opfyldt med 16 af 16 punkter. Åbent punkt: Faktaboksen skal tjekkes mod
+  kassedataene, også fordelingen pr. vare. `plan2.md`, `tasks2.md`, `research.md`,
+  `data-model.md`, `quickstart2.md` og `openapi-takeaway.yaml` er stadig fra 7/12 og skal laves
+  igen.
+- **2.2 Clarify (2026-12-09):** Tre af de fem fokuspunkter var allerede afklaret under specify
+  (intervaller og frist, dage frem og intern pris), så AI'en stillede kun 3 spørgsmål. Svarene
+  står i `spec2.md` under Clarifications, Session 2026-12-09:
+  1. **Salgssted i HUB1:** AI'en anbefalede kun Kantinen. Gruppen svarede selv, at det skal kunne
+     ændres på administrationssiden, fordi gruppen ikke ved, om takeaway kun udleveres i én HUB
+     eller fra en kantine i hver HUB. Admin slår takeaway til og fra pr. salgssted, og testdata
+     bruger kantinen i hver HUB (FR-005, FR-025, ny edge case).
+  2. **Køkkenets statusser:** "Klar til afhentning" (valgfri) og "Udleveret". Den seneste
+     markering kan fortrydes samme dag, og "Ikke afhentet" sætter systemet selv (FR-022, nyt US3
+     scenarie 4, SC-010).
+  3. **"Ikke afhentet":** sættes ved midnat dansk tid. Indtil da kan personalet udlevere, også
+     efter afhentningstidsrummet (FR-023, US3 scenarie 5, Edge Cases).
+
+  Checklisten (`requirements-fase2.md`) er stadig opfyldt med 16 af 16 punkter.
+- **2.3 Plan (2026-12-09):** `plan2.md`, `research.md` (R1–R14), `data-model.md`,
+  `openapi-takeaway.yaml` og `quickstart2.md` er skrevet forfra og bruger fase 1's navne
+  (`sales_points`, `tenants`) og spec2's FR-numre. Constitution Check giver alle 12 principper ✅,
+  men princip 6 og 8 forudsatte tre rettelser i fase 1's kerne (K1–K3). Gruppen godkendte dem
+  samme dag, og de er rettet i `plan.md`, `tasks.md` (T029, T030, T044, T045, T085, T089),
+  `research-fase1.md`, `data-model-fase1.md` og `openapi-core.yaml`. Frokostens adfærd er
+  uændret, og `openapi-core.yaml` er stadig gyldig (34 paths, 41 operationer). Samtidig er
+  noterne om, at fase 2's filer "skal laves igen", fjernet:
+  - **K1**: `PaymentService.start()` mangler retur-adresse og tekst pr. formål.
+  - **K2**: `purchaseId` i `Checkout` og `SimulatedCheckout` er et frokost-navn.
+  - **K3**: `reporting.v_sales` tæller takeaway-betalinger som frokost uden et filter på `purpose`.
+
+  Kontrakten er valideret med et script: 18 paths, 19 operationer, 26 skemaer, ingen manglende
+  referencer, ingen overlap med `openapi-core.yaml`, og alle operationer nævner et FR. Planen
+  samler afhentningen og menuen på én skærm, så takeaway holder sig inden for 4 trin, også når
+  forsiden tælles (research R13). FR-008 bør justeres ved `/speckit-analyze`.
+- **2.4 Tasks (2026-12-09):** `tasks2.md` er skrevet forfra med 76 tasks: Setup T001–T004,
+  Foundational T005–T013, US1 T014–T034, US2 T035–T042, US3 T043–T051, US4 T052–T057, US5
+  T058–T066 og Polish T067–T076. 42 tasks er markeret [P]. Fase 2 bygger ikke kernen igen, men
+  kræver fase 1's kerne-tasks inkl. K1–K3. MVP'en er US1 + US2. Tabellerne "Dækning af princip
+  11" og "Dækning af krav" viser, at hvert FR og SC har mindst én task.
+- **2.5 Analyze (2026-12-09):** 16 fund (2 HIGH, 6 MEDIUM, 8 LOW), ingen kritiske og ingen brud på
+  constitution. Takeaway bruger samme betaling som frokost, og kun bekræftelsens handler kan gøre en
+  bestilling synlig for køkkenet. Kontrakterne modsiger ikke hinanden i indhold. Gruppen
+  godkendte rettelser af de 8 HIGH- og MEDIUM-fund:
+  - F2: FR-008 tæller nu forsiden med og har afhentningen på menuskærmen (som R13).
+  - D1: Constitution Check, række 7, begrunder personalets markering af udsolgt.
+  - C1: En udskudt trigger kræver en bekræftet betaling, før en bestilling får status.
+  - E1: Backendens validering af produkttypen accepterer `takeaway`.
+  - Fase 1-rettelserne K4–K7: 409 `PAYMENT_PENDING` pr. formål (F1), `start(tx, …)` og
+    `openCheckout()` (F3), kontrolscriptet tillader udvidelser (F4) og YAML-fejlen i
+    `Error.message` (F5).
+
+  De 8 LOW-fund er ikke rettet. Task-numrene T001–T076 er uændrede.
 
 ## Egne ændringer
 
 - _(udfyldes af gruppen)_
+- **2.5 Analyze (2026-12-09):** Gruppen valgte at rette de 8 HIGH- og MEDIUM-fund, før fase 2
+  blev committet, og at tagge versionerne som `fase1-v1` og `fase2-v2`, fordi tags med navnene V1–V3
+  allerede findes i repoet.
 - **1.2 Clarify, spørgsmål 4 (2026-12-09):** AI'en anbefalede, at Apple Pay blev udskudt.
   Gruppen besluttede i stedet, at Apple Pay simuleres, så det kan vises i demoen. Gruppen tilføjede
   også, at gæsten skal udfylde betalingsoplysninger, før testmiljøet godkender betalingen: en
@@ -381,3 +461,7 @@ Kør implementeringen fase for fase. Gennemgå og commit efter hver user story.
   forslag til rettelser og bad om, at `/speckit-tasks` blev kørt bagefter. Rækkefølgen blev
   dermed analyze → rettelser → tasks. Analysen bør køres igen mod den nye `tasks.md`, før
   implementeringen begynder.
+- **2.2 Clarify, spørgsmål 1 (2026-12-09):** AI'en anbefalede, at kun Kantinen i HUB1 udleverer
+  takeaway. Gruppen besluttede i stedet, at admin skal kunne slå takeaway til og fra pr. salgssted
+  på administrationssiden, fordi det er usikkert, om takeaway kun udleveres i én HUB eller fra en
+  kantine i alle tre HUB'er. Det skal afklares med Madkastellet.
