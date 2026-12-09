@@ -194,12 +194,13 @@ frontend/                          # Expo (React Native Web, PWA)
 │   ├── (guest)/profile.tsx        # standard-HUB, gæstetype, arbejdsmail
 │   ├── (guest)/verify-email.tsx   # åbnes fra linket i mailen
 │   ├── (guest)/pay/[purchaseId].tsx   # kortbetaling: Nets' indlejrede formular + testkort-panel (kræver login)
-│   ├── (guest)/simulated/[id].tsx     # simuleret MobilePay (nummer, Send, swipe) og Apple Pay (ark, to tryk, Face ID) (kræver login)
+│   ├── (guest)/simulated/[id].tsx     # simuleret MobilePay (nummer, Send, swipe) og Apple Pay (link/QR til telefonen) (kræver login)
+│   ├── wallet/[token].tsx         # simuleret Apple Pay-ark på telefonen ("Betal med Face ID"), åbnes via link uden login
 │   └── (admin)/…                  # HUB'er, salgssteder, produkter og priser, lejere, gæstetyper
 ├── src/api/                       # typer og klient genereret fra backend/openapi.yaml
 ├── src/components/                # PaymentScreen, DailyThemeBackground, StatusBanner, ErrorMessage,
 │                                  # TestEnvironmentBanner, NetsEmbeddedCheckout, TestCardsPanel,
-│                                  # SwipeToConfirm, WalletSheet (to tryk + WebAuthn)
+│                                  # SwipeToConfirm, WalletSheet ("Betal med Face ID" + simuleret animation), QrCode
 ├── src/config/test-cards.ts       # Nets' testkort, skrevet af fra Nets' dokumentation (med kildelink)
 └── nginx.conf                     # serverer PWA og sender /api videre til api:3000
 
@@ -246,6 +247,7 @@ og senere faser kan have deres egne (C8; plan2.md, K1 og K2).
 PaymentGateway
   createPayment({ paymentId, amountOre, method, pageUrl, returnUrl })
       → { gatewayPaymentId, checkout }   # checkout = data til Checkout-skemaet i kontrakten
+  describeCheckout(gatewayPaymentId) → checkout   # når betalingssiden genindlæses (ingen ny betaling)
   getPayment(gatewayPaymentId) → { reference, reservedOre, chargedOre, cancelledOre, outcome }
   charge(gatewayPaymentId, amountOre, idempotencyKey) → { chargedOre }
   cancel(gatewayPaymentId) → void
@@ -293,9 +295,14 @@ MailSender
 3. **Trin 3**: Gæsten udfylder og godkender (FR-017a, research R15). Alle skærme har øverst
    banneret "TESTMILJØ – ingen rigtige penge" og derudover "Nets testmiljø" eller "Simuleret".
    - **Kort** (`/pay/{purchaseId}`):
-     - Nets' kortformular indlæses med `checkout.js` midt på siden.
-     - Nederst står panelet "Testkort fra Nets" med et kort, der godkendes, og et, der afvises.
-       Hvert felt har en "Kopiér"-knap, og gæsten indsætter værdien i Nets' felt.
+     - Nets' kortformular indlæses med `checkout.js`. `NetsGateway` sender
+       `checkout.merchantHandlesConsumerData: true` og ingen `consumer`, så formularen kun beder om
+       kortnummer, udløbsdato og CVC (dataminimering), og `paymentMethodsConfiguration:
+       [{ name: 'Card', enabled: true }]`, så kun kort kan vælges, og Nets' Apple Pay- og
+       ekspresknapper ikke vises (MobilePay via Nets: `[{ name: 'MobilePay', enabled: true }]`).
+     - Panelet "Testkort fra Nets" står ved siden af formularen på brede skærme og lige over den på
+       mobil. Gæsten vælger "Visa – godkendes", "Mastercard – godkendes" eller "Afvis betaling" og
+       får kortnummer, udløb og CVC i nummereret rækkefølge med en "Kopiér"-knap pr. felt.
      - Når Nets melder `payment-completed`, går appen til retur-siden. Reserven
        (`CARD_CHECKOUT_MODE=hosted`) viser panelet først og sender derefter gæsten til Nets' hostede
        side.
@@ -303,10 +310,14 @@ MailSender
      - Gæsten indtaster et mobilnummer, eller trykker "Brug testnummer", og trykker "Send".
      - Derefter står "Anmodning sendt – godkend betalingen", og gæsten swiper "Swipe for at
        betale".
-   - **Apple Pay (simuleret)** (`/simulated/{id}`):
-     - Et betalingsark glider op med beløb og salgssted.
-     - Gæsten godkender med "Godkend med Face ID" (WebAuthn med enhedens egen godkendelse) eller
-       med to tryk på arket.
+   - **Apple Pay (simuleret)**: `/simulated/{id}` viser et link og på computeren en QR-kode
+     (`SimulatedCheckout.approvalUrl`) og venter på svaret. Linket åbner `/wallet/{linkToken}` på
+     telefonen uden login: et iOS-lignende ark med beløb, salgssted og "Betal med Face ID". Et tryk
+     viser en simuleret Face ID-animation og kalder `POST /payments/simulated/link/{linkToken}/authorize`
+     med `confirmation = biometric`; "Annullér" kalder `…/decline`. `linkToken` er et JWT
+     (aud `simulated-wallet`), der kun gælder den ene simulerede betaling i 15 minutter og ikke kan
+     bruges som login. Computeren går til retur-siden, når den simulerede gateway har fået svar, og
+     retur-siden beder backenden verificere (C2).
 
    De simulerede skærme har også en lille "Afvis"-knap til demoen og sender gæsten til samme
    retur-side.
@@ -329,7 +340,7 @@ MailSender
 |---|---|---|---|
 | Kort | Ja: Nets' indlejrede kortformular med godkendt testkort, afvist testkort og annullering. Testkortene kopieres fra panelet under formularen. Demoens hovedflow | `FakeNetsGateway` i automatiske tests og k6 | Automatisk udfyldning af Nets' felter (ikke muligt) |
 | MobilePay | Kun hvis testaftalen har MobilePay (`MOBILEPAY_MODE=nets`). Gruppen spørger Nets' support | Standard: `SimulatedWalletGateway` med mobilnummer, "Send" og "Swipe for at betale", vist som "Simuleret" | Ægte MobilePay-appflow, hvis testaftalen ikke har det |
-| Apple Pay | Nej | Altid: `SimulatedWalletGateway` med betalingsark, to tryk eller Face ID/Touch ID (WebAuthn), vist som "Simuleret" | Ægte Apple Pay (kræver et offentligt domæne, der er verificeret hos Apple) |
+| Apple Pay | Nej. Nets' egen Apple Pay er slået fra i kortbetalingen (`paymentMethodsConfiguration`) | Altid: `SimulatedWalletGateway` med et iOS-lignende ark på telefonen via link/QR, "Betal med Face ID" og en simuleret Face ID-animation, vist som "Simuleret" | Ægte Apple Pay (kræver et offentligt domæne, der er verificeret hos Apple) |
 
 Testrapporten noterer, om MobilePay endte med at blive testet i Nets' testmiljø eller simuleret
 (FR-017).
@@ -435,7 +446,7 @@ pull requesten.
 
   ```text
   NODE_ENV  PORT  PUBLIC_WEB_URL
-  POSTGRES_USER  POSTGRES_PASSWORD  POSTGRES_DB  TABLEAU_READER_PASSWORD
+  POSTGRES_USER  POSTGRES_PASSWORD  POSTGRES_DB  DB_HOST  DB_PORT  TABLEAU_READER_PASSWORD
   JWT_SECRET  DAILY_THEME_SECRET
   NETS_API_URL  NETS_SECRET_KEY  NETS_CHECKOUT_KEY  NETS_WEBHOOK_AUTH  NETS_TIMEOUT_MS
   CARD_CHECKOUT_MODE
@@ -478,6 +489,6 @@ tasks.md, research-fase1.md, data-model-fase1.md og openapi-core.yaml samme dag.
 |---|---|---|
 | Simulerede betalinger (Apple Pay altid, MobilePay uden testflow) | Gruppen besluttede i clarify, at alle tre metoder skal kunne vises på iPhone. Nets' testmiljø dokumenterer kun kort og faktura. Simuleringen går gennem samme adapter og samme verificeringsregler og er tydeligt mærket "Simuleret" i appen og i data. Princip 2 og 7 i versionsforslag 2.0.0 er præciseret, så det er tilladt (2026-12-09; afventer vedtagelse) | Kun kort (MobilePay og Apple Pay udskudt): fravalgt af gruppen. At gennemføre wallets med et testkort på Nets' side: blander metode og kanal og opfylder ikke FR-017a |
 | Indlejret Nets-checkout (`checkout.js`) i stedet for kun den hostede side | Testkortene skal stå på samme skærm som Nets' kortfelter (FR-017a). Den hostede side er stadig reserve | Kun hostet side: testkortene kan kun vises, før gæsten forlader appen. Egen kortformular med automatisk udfyldning: bryder C2 og C7 og blev fravalgt af gruppen |
-| Face ID/Touch ID via WebAuthn i den simulerede Apple Pay | Gruppen ønsker, at godkendelsen ligner en rigtig wallet. Serveren tjekker ikke signaturen. Det er en del af simuleringen og står i rapporten (research R15) | Kun to tryk: mindre overbevisende i demoen, men stadig reserven, når WebAuthn ikke findes |
+| Simuleret Apple Pay-ark på telefonen via link/QR med simuleret Face ID-animation (erstatter WebAuthn og to tryk efter browsertesten 2026-12-09) | Gruppen ønsker, at godkendelsen ligner iOS og sker på telefonen. Linket bærer et kortlivet JWT, der kun gælder den ene simulerede betaling, så telefonen ikke skal logge ind. Animationen er en del af simuleringen og ingen sikkerhedsfunktion; det står i rapporten | WebAuthn med enhedens Face ID: kræver HTTPS og samme enhed og blev fravalgt af gruppen. Nets' rigtige Apple Pay: kræver domæneverificering og bryder C7's krav om tydelig simulering |
 | Mailpit-container (`mail`) | FR-005a kræver en verificeret arbejdsmail. Uden en mailserver kan flowet hverken demonstreres eller testes | At skrive linket i loggen strider mod C7 (ingen tokens i logs) |
 | Tabellen `simulated_gateway_payments` | Den simulerede gateway skal huske, om betalingen er godkendt, så `verify()` kan spørge den ligesom Nets | Holde tilstanden i hukommelsen: forsvinder ved genstart og virker ikke med afstemningsjobbet |

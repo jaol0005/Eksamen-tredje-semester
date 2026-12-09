@@ -44,6 +44,40 @@ henviser til spec'en fra 2026-12-09 (efter `/speckit-clarify`). Fase 2's
   Virker den indlejrede formular ikke, bruges den hostede side, og testkortene vises på
   appens betalingsside, før gæsten sendes til Nets. Kilde: [Nexi Checkout, Test environment](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-environment/),
   læst 2026-12-09.
+- **Resultat af første integration (T058, 2026-12-09)**, kørt mod
+  `https://test.api.dibspayment.eu` med gruppens testnøgler:
+  - Nøglerne bruges, som portalen viser dem (32 tegn, uden præfikset `test-secret-key-`).
+  - `POST /v1/payments` accepterer feltnavnene i `NetsGateway` (`order.items`, `amount`,
+    `currency`, `reference`, `checkout.integrationType`, `url`, `termsUrl`, `charge: false`).
+    `GET /v1/payments/{id}` giver `orderDetails.reference` = `payments.id` og
+    `orderDetails.amount` = 6190.
+  - **`termsUrl` er påkrævet**: uden den svarer Nets 400 "Checkout termsUrl cannot be empty".
+  - **`checkout.url` behøver ikke være HTTPS** ved oprettelsen: `http://localhost:8080`, en
+    LAN-IP og en HTTPS-adresse accepteres alle. Om formularen også vises, når siden ikke ligger på
+    præcis `checkout.url`, kan kun ses i browseren (se nedenfor).
+  - **Webhooks kræver HTTPS**: en `http`-adresse giver 400 "Field is not accepted as a valid URL".
+    `NetsGateway` sender derfor kun webhooks, når `PUBLIC_WEB_URL` er HTTPS; ellers afgør
+    afstemningsjobbet betalingen (R5).
+  - Den hostede side (`HostedPaymentPage`) virker og giver `hostedPaymentPageUrl`.
+  - `checkout.js` kan hentes fra `https://test.checkout.dibspayment.eu/v1/checkout.js?v=1`.
+  - **Browsertest på computeren (2026-12-09, gruppen)**: den indlejrede formular vises på
+    `http://localhost:8080`, og betaling med godkendt og afvist testkort samt annullering virker.
+    `CARD_CHECKOUT_MODE=embedded` bevares. **Mangler**: Safari på iPhone gennem HTTPS-tunnelen
+    (T099).
+  - **Efter browsertest 2026-12-09**: Nets' indlejrede formular viste en ekspresknap med Nets'
+    rigtige Apple Pay og bad om mail, telefon, navn og adresse. Rettet i `NetsGateway`:
+    - `paymentMethodsConfiguration` øverst i body'en med kun den valgte metode
+      (`[{ "name": "Card", "enabled": true }]`). Ifølge API-referencen er alle andre metoder slået
+      fra, når listen nævner én ("this value will be considered false for any other payment method
+      that the parent array doesn't cover"). Det kræver intet i portalen.
+    - `checkout.merchantHandlesConsumerData: true` uden `consumer` ("It is possible to exclude all
+      consumer and company information from the payment … when it is set to true").
+    - Begge accepteres af testmiljøet (201). Kilde: [Create payment](https://developer.nexigroup.com/nexi-checkout/en-EU/api/payment-v1/)
+      og [Apple Pay](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/apple-pay/), læst
+      2026-12-09. At knappen og felterne er væk, ses i browseren.
+  - **MobilePay**: Nets skriver, at MobilePay skal slås til på test-merchant-id'et af Nets
+    ("Contact us to activate Mobilepay on your test Merchant ID"). Indtil gruppen har fået svar,
+    er `MOBILEPAY_MODE=simulated`.
 
 ## R2. Kort, MobilePay og Apple Pay (C7, FR-009, FR-017, FR-017a)
 
@@ -283,49 +317,10 @@ anden integration end Nexi Checkout ([Vipps MobilePay, Test environment](https:/
 
 ## R15. Testmiljøet skal kunne ses: testkort, simuleret MobilePay og Face ID (C3, C7, FR-017a)
 
-- **Decision**:
-  - **Banner**: Alle betalingsskærme har øverst et fast banner "TESTMILJØ – ingen rigtige penge".
-    Det suppleres med "Nets testmiljø" ved kort (og MobilePay via Nets) og "Simuleret" ved
-    simulerede metoder. Komponenten `TestEnvironmentBanner` bruges på alle betalingsskærme og på
-    betalingsskærmen ved buffeten.
-  - **Testkort**: Under Nets' indlejrede formular viser panelet "Testkort fra Nets" mindst ét kort,
-    der godkendes, og ét, der afvises. Hvert felt (kortnummer, udløbsdato og CVC) har en
-    "Kopiér"-knap, der bruger `navigator.clipboard.writeText` og viser "Kopieret".
-    - Gæsten indsætter selv værdien i Nets' felt. Appen kan ikke udfylde felterne, fordi de ligger
-      i Nets' iframe på et andet domæne, og fordi appen ikke må håndtere kortdata (C7).
-    - Kortnumrene skrives af fra Nets' egen liste over testkort ind i
-      `frontend/src/config/test-cards.ts`, med link til kilden. Numrene er offentlige testdata og
-      ikke secrets.
-    - Udløbsdatoen beregnes som en dato i fremtiden.
-    - Kopiering kræver HTTPS eller localhost og et tryk fra brugeren. Uden udklipsholder vises
-      værdien markeret, så den kan kopieres manuelt.
-  - **Simuleret MobilePay** har tre skridt, som alle hører til trin 3 i FR-010:
-    1. Gæsten indtaster et mobilnummer, eller trykker "Brug testnummer", som udfylder feltet med
-       et fast testnummer i appens eget felt.
-    2. Gæsten trykker "Send". Serveren validerer nummeret, men gemmer det ikke.
-    3. Skærmen viser "Anmodning sendt til 12 34 56 78 – godkend betalingen", og gæsten godkender
-       med en skyder "Swipe for at betale". Først når skyderen er trukket helt ud, kaldes
-       `authorize`.
-
-    "Afvis" er en lille knap til demoen.
-  - **Simuleret Apple Pay**: Et betalingsark glider op nederst med beløb, salgssted og "Apple Pay
-    (simuleret)" (uden Apples logo). Gæsten godkender på en af to måder:
-    1. **Face ID/Touch ID**: Knappen "Godkend med Face ID" bruger WebAuthn med enhedens egen
-       godkendelse (`authenticatorAttachment: 'platform'`, `userVerification: 'required'`).
-       - Første gang på en enhed og et domæne oprettes en lokal nøgle
-         (`navigator.credentials.create`), og derefter bruges `navigator.credentials.get`.
-       - Lykkes det, sender appen `confirmation = biometric`.
-       - Serveren tjekker ikke WebAuthn-signaturen. Godkendelsen er en del af simuleringen og ikke
-         en sikkerhedsfunktion. Det står i rapporten.
-    2. **To tryk på arket** (`confirmation = double_tap`). Bruges, når WebAuthn ikke findes, fx i
-       en browser på en computer eller over HTTP på en anden adresse end localhost.
-- **Rationale**: Den, der ser demoen, kan se, at det er et testmiljø, og hvad gæsten skal gøre for
-  hver metode. Kortet går stadig gennem Nets' testmiljø (C2). Den simulerede MobilePay og Apple Pay
-  viser de rigtige bevægelser (skyder, to tryk og Face ID) uden at efterligne de rigtige produkter.
-- **Alternatives considered**:
-  - At udfylde Nets' felter automatisk er umuligt på tværs af domæner.
-  - En egen kortformular er fravalgt (R1).
-  - At tjekke WebAuthn på serveren (fx med `@simplewebauthn/server`) giver mere arbejde og ingen
-    reel sikkerhed i en simulering.
-- **Skal tjekkes**: WebAuthn er knyttet til domænet. En ny adresse for Quick Tunnel giver en ny
-  lokal nøgle ved første brug. Face ID-prompten afprøves på demo-iPhonen gennem tunnelen.
+> **Ændret 2026-12-09 efter browsertest**: Den simulerede Apple Pay bruger ikke længere WebAuthn
+> eller to tryk. Appen viser et link og på computeren en QR-kode (`approvalUrl`), der åbner et
+> iOS-lignende ark på telefonen (`/wallet/{linkToken}`, uden login). "Betal med Face ID" viser en
+> simuleret Face ID-animation og godkender; "Annullér" afviser. Linket er et JWT med
+> `aud = simulated-wallet`, der kun gælder den ene simulerede betaling i 15 minutter og ikke kan
+> bruges som login. Testkort-panelet har et valg mellem "Visa – godkendes", "Mastercard –
+> godkendes" og "Afvis betaling" og står ved siden af eller over Nets' formular. Se plan.md.

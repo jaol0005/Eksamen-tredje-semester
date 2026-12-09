@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Madkastellet – Frokost",
+    "slug": "madkastellet-frokost",
+    "scheme": "madkastellet",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/favicon.png",
+      "name": "Madkastellet – Frokost",
+      "shortName": "Madkastellet",
+      "description": "Betal for frokost og vis betalingsskærmen ved buffeten",
+      "lang": "da",
+      "display": "standalone",
+      "orientation": "portrait",
+      "themeColor": "#1F3A5F",
+      "backgroundColor": "#FFFFFF",
+      "startUrl": "/"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+# Build-konteksten er repoets rod (backend/Dockerfile). Kun det nødvendige sendes med.
+**/node_modules
+**/dist
+**/.expo
+**/coverage
+**/*.log
+.git
+.env
+.env.*
+!.env.example
+data/
+exports/
+load/
+tableau/
+docs/
+**/.DS_Store

@@ -459,6 +459,62 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Den simulerede betaling er allerede afgjort (ALREADY_SETTLED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
+  /payments/simulated/link/{linkToken}:
+    parameters:
+      - { $ref: '#/components/parameters/LinkToken' }
+    get:
+      tags: [payments]
+      security: []
+      summary: Det simulerede Apple Pay-ark på telefonen, åbnet via link eller QR-kode uden login (FR-017a)
+      description: |
+        Linket (SimulatedCheckout.approvalUrl) bærer et kortlivet token, der kun gælder den ene
+        simulerede betaling i 15 minutter. Det kan ikke bruges som login. Tilføjet 2026-12-09 efter
+        browsertest af betalingssiden.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SimulatedCheckout' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { description: Linket er udløbet (LINK_EXPIRED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /payments/simulated/link/{linkToken}/authorize:
+    parameters:
+      - { $ref: '#/components/parameters/LinkToken' }
+    post:
+      tags: [payments]
+      security: []
+      summary: Godkend den simulerede Apple Pay-betaling på telefonen ("Betal med Face ID", FR-017a)
+      description: |
+        Ændrer kun den simulerede gateways tilstand. Betalingen bekræftes først, når backenden har
+        verificeret den (verify), og den står altid som Simuleret (C2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirmation]
+              properties:
+                confirmation: { type: string, enum: [double_tap, biometric] }
+      responses:
+        '200': { description: Godkendt i den simulerede gateway, content: { application/json: { schema: { $ref: '#/components/schemas/SimulatedCheckout' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Den simulerede betaling er allerede afgjort (ALREADY_SETTLED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '410': { description: Linket er udløbet (LINK_EXPIRED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /payments/simulated/link/{linkToken}/decline:
+    parameters:
+      - { $ref: '#/components/parameters/LinkToken' }
+    post:
+      tags: [payments]
+      security: []
+      summary: Annullér den simulerede Apple Pay-betaling på telefonen (FR-012)
+      responses:
+        '200': { description: Afvist i den simulerede gateway, content: { application/json: { schema: { $ref: '#/components/schemas/SimulatedCheckout' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Den simulerede betaling er allerede afgjort (ALREADY_SETTLED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '410': { description: Linket er udløbet (LINK_EXPIRED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /payments/webhooks/nets:
     post:
       tags: [payments]
@@ -712,6 +768,12 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    LinkToken:
+      name: linkToken
+      in: path
+      required: true
+      description: Kortlivet token fra SimulatedCheckout.approvalUrl (kun den ene simulerede betaling)
+      schema: { type: string, maxLength: 2000 }
     SimulatedPaymentId:
       name: simulatedPaymentId
       in: path
@@ -1026,3 +1088,5 @@ components:
           items: { type: string }
           example: [TESTMILJØ – ingen rigtige penge, Simuleret]
         returnUrl: { type: string, format: uri, description: Hvor appen skal hen efter godkendelse eller afvisning }
+        approvalUrl: { type: [string, 'null'], format: uri, description: 'Kun Apple Pay: link (og QR-kode) til det simulerede ark på telefonen, /wallet/{linkToken}. Udløber efter 15 minutter' }
+        salesPoint: { type: string, example: Kantinen, description: Salgsstedet, som arket viser }

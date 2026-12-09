@@ -1,0 +1,75 @@
+# Hele systemet med én kommando: docker compose up --build (C10).
+# Belastningstest: docker compose --profile load run --rm k6 (R11).
+services:
+  db:
+    image: postgres:17
+    env_file: .env
+    ports:
+      - '5432:5432' # Tableau Desktop forbinder som tableau_reader (R10)
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_healthy
+    volumes:
+      - ./data/kassedata:/data/kassedata:ro
+      - ./exports:/app/exports
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/api/health']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  web:
+    build: ./frontend
+    ports:
+      - '8080:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # 127.0.0.1: i Alpine peger localhost på IPv6, og nginx lytter på IPv4.
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1/']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  mail:
+    image: axllent/mailpit
+    ports:
+      - '8025:8025' # Mailpit-UI med verificeringsmails (FR-005a)
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  k6:
+    image: grafana/k6
+    profiles: [load]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://api:3000
+    volumes:
+      - ./load:/load
+    command: run --summary-export /load/results/summary.json /load/k6/lunch-status.js
+
+volumes:
+  db-data:

@@ -1,1 +1,30 @@
+# OS
 .DS_Store
+Thumbs.db
+
+# Secrets (C7) – kun .env.example er i git
+.env
+.env.*
+!.env.example
+
+# Afhængigheder og build
+node_modules/
+dist/
+.expo/
+web-build/
+coverage/
+*.log
+
+# Data, der ikke må i git (mapperne holdes med .gitkeep)
+data/kassedata/*
+!data/kassedata/.gitkeep
+exports/*
+!exports/.gitkeep
+load/results/*
+!load/results/.gitkeep
+
+# Editorer
+.vscode/
+.idea/
+*.swp
+*.tmp

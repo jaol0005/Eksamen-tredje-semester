@@ -122,15 +122,19 @@ se, at der ikke vises en bekræftelse.
 7. **Given** MobilePay er simuleret, fordi Nets' testmiljø ikke tilbyder et MobilePay-testflow,
    **When** gæsten betaler med MobilePay, **Then** står betalingen tydeligt som "Simuleret" i
    appen og i data, og den kan skelnes fra en betaling, der er verificeret hos Nets.
-8. **Given** gæsten vælger Apple Pay, **When** gæsten trykker to gange på det simulerede
-   betalingsark eller godkender med Face ID/Touch ID, **Then** godkendes betalingen i den
-   simulerede gateway og står tydeligt som "Simuleret". Et enkelt tryk godkender ikke.
+8. **Given** gæsten vælger Apple Pay, **When** gæsten åbner linket (eller QR-koden) på
+   telefonen og trykker "Betal med Face ID" på det simulerede ark, **Then** vises en simuleret
+   Face ID-animation, betalingen godkendes i den simulerede gateway og står tydeligt som
+   "Simuleret". Betalingen vises først som betalt, når backenden har verificeret den. "Annullér"
+   på arket afviser betalingen.
 9. **Given** gæsten har valgt kort eller MobilePay, **When** kortformularen eller mobilnummeret
    mangler eller er ugyldigt, **Then** godkendes betalingen ikke, og gæsten får at vide, hvad der
    mangler.
 10. **Given** gæsten betaler med kort, **When** betalingssiden vises, **Then** står "TESTMILJØ –
-    ingen rigtige penge" og "Nets testmiljø" øverst, Nets' kortformular står i midten, og Nets'
-    testkort står nederst med en "Kopiér"-knap til hvert felt.
+    ingen rigtige penge" og "Nets testmiljø" øverst, og Nets' testkort står lige over eller ved
+    siden af Nets' kortformular med et valg mellem "Visa – godkendes", "Mastercard – godkendes"
+    og "Afvis betaling" og en "Kopiér"-knap til hvert felt. Nets' formular beder kun om
+    kortnummer, udløbsdato og CVC og viser ingen Apple Pay- eller ekspresknap.
 11. **Given** gæsten betaler med simuleret MobilePay, **When** gæsten har indtastet et
     mobilnummer og trykket "Send", **Then** godkendes betalingen først, når gæsten swiper "Swipe
     for at betale".
@@ -428,9 +432,9 @@ septembertallene stemmer med kassedataene.
 
   | Metode | Gæsten skal |
   | --- | --- |
-  | Kort | Udfylde kortnummer, udløbsdato og CVC i Nets' kortformular. Formularen vises inde i appens betalingsside, men felterne tilhører Nets, så kortdata aldrig når vores server (FR-015). Under formularen viser appen Nets' testkort (mindst ét, der godkendes, og ét, der afvises) med en "Kopiér"-knap til kortnummer, udløbsdato og CVC, som gæsten indsætter i felterne. Appen kan ikke selv udfylde Nets' felter. |
+  | Kort | Udfylde kortnummer, udløbsdato og CVC i Nets' kortformular og intet andet. Appen sender ingen kontaktoplysninger til Nets, og Nets beder ikke om mail, telefon, navn eller adresse (dataminimering). Nets' egne wallet- og ekspresknapper (fx Apple Pay) er slået fra, så kortformularen kun tilbyder kort. Formularen vises inde i appens betalingsside, men felterne tilhører Nets, så kortdata aldrig når vores server (FR-015). Lige over eller ved siden af formularen viser appen Nets' testkort: gæsten vælger "Visa – godkendes", "Mastercard – godkendes" eller "Afvis betaling" og får kortnummer, udløbsdato og CVC i den rækkefølge, de skal indsættes, med en "Kopiér"-knap til hvert felt. "Afvis betaling" bruger Nets' testkort, der afvises, så afvisningen kommer fra Nets. Appen kan ikke selv udfylde Nets' felter. |
   | MobilePay | Indtaste et dansk mobilnummer på 8 cifre og trykke "Send". Ved et ægte testflow sker det hos Nets/MobilePay. Ved simulering viser appen en simuleret MobilePay-skærm med en knap "Brug testnummer", der udfylder feltet. Efter "Send" viser skærmen en simuleret anmodning, som gæsten godkender ved at swipe "Swipe for at betale". Nummeret valideres på serveren, men gemmes og logges ikke. |
-  | Apple Pay | Godkende på et simuleret betalingsark med enten to tryk eller Face ID/Touch ID. Face ID/Touch ID bruger enhedens egen godkendelse i browseren (WebAuthn). Er den ikke tilgængelig, kan gæsten trykke to gange. Simuleringen beder ikke om kortdata eller andre oplysninger. |
+  | Apple Pay | Godkende på et simuleret Apple Pay-ark på telefonen. Appen viser et link og på computeren også en QR-kode, som åbnes på telefonen. Arket viser beløb, salgssted og knappen "Betal med Face ID". Et tryk viser en simuleret Face ID-animation og godkender i den simulerede gateway. "Annullér" afviser betalingen. Linket virker kun for den ene betaling og udløber. Simuleringen beder ikke om kortdata eller andre oplysninger, bruger ikke Nets' rigtige Apple Pay og bruger ikke enhedens rigtige Face ID. |
 
   En betaling MÅ IKKE godkendes, før oplysningerne er udfyldt og gyldige. Ved manglende eller
   ugyldige oplysninger SKAL gæsten få at vide, hvad der mangler, og betalingen forbliver ikke
@@ -719,6 +723,19 @@ scannes i fase 1 (constitution 2.0.0).
   forhindres med filens hash og unikke nøgler pr. salgssted, periode og vare. (Første svar var
   "CSV med én række pr. transaktionslinje". Gruppen rettede det under `/speckit-plan`, da
   researchen fra 2026-12-07 viste, at de rigtige filer er summerede Excel-filer.)
+- Q (efter browsertest af betalingssiden under `/speckit-implement`): Hvordan skal kortformularen
+  og Apple Pay opføre sig? → A: Gruppen besluttede tre ændringer:
+  - Nets' kortformular viste en ekspresknap med Nets' rigtige Apple Pay (pay.apple.com med
+    QR-kode). Den slås fra pr. betaling, så kortbetalingen kun tilbyder kort. Apple Pay går kun
+    gennem den simulerede gateway (princip 2 og 7).
+  - Nets bad om mail, telefon, navn og adresse. Appen sender ingen kontaktoplysninger, og Nets
+    beder kun om kortnummer, udløbsdato og CVC (dataminimering).
+  - Simuleret Apple Pay erstatter to tryk og WebAuthn med et iOS-lignende ark på telefonen, åbnet
+    via et link eller en QR-kode: "Betal med Face ID" viser en simuleret Face ID-animation og
+    godkender; "Annullér" afviser. Bekræftelsen vises stadig først efter backendens
+    verificering (C2).
+  - Testkort-panelet står lige over eller ved siden af formularen med et valg mellem "Visa –
+    godkendes", "Mastercard – godkendes" og "Afvis betaling".
 
 ---
 
