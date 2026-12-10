@@ -86,3 +86,40 @@ export function danishWeekday(date) {
   const [y, m, d] = parseDate(date);
   return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
+
+/**
+ * UTC-tidspunktet for et dansk klokkeslæt på en dansk dato, fx ('2026-10-26', '16:00') →
+ * 2026-10-26T15:00:00Z (vintertid) og ('2026-10-23', '16:00') → 14:00Z (sommertid). Bruges til
+ * takeaways afhentningstidspunkter og bestillingsfrist (fase 2, research R5).
+ * @param {string} date 'YYYY-MM-DD'
+ * @param {string} time 'HH:MM' eller 'HH:MM:SS'
+ */
+export function danishLocalToUtc(date, time) {
+  const [y, m, d] = parseDate(date);
+  const t = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time);
+  if (!t) throw new TypeError(`Ugyldigt klokkeslæt: ${time}`);
+  const guess = Date.UTC(y, m - 1, d, Number(t[1]), Number(t[2]), Number(t[3] ?? 0));
+  // To gennemløb, så skiftet mellem sommer- og vintertid rammes rigtigt.
+  let instant = guess - offsetMs(guess);
+  instant = guess - offsetMs(instant);
+  return new Date(instant);
+}
+
+/** Klokkeslæt i dansk tid med kolon, fx '16:00' (takeaway-kontraktens timeLocal). */
+export function danishTimeHHMM(ts) {
+  const w = wallClock(ts);
+  return `${pad(w.hour)}:${pad(w.minute)}`;
+}
+
+/** ISO-ugedagen for en dansk dato: 1 = mandag … 7 = søndag. */
+export function isoWeekday(date) {
+  const [y, m, d] = parseDate(date);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** Datoen n dage efter en dansk dato. */
+export function addDays(date, n) {
+  const [y, m, d] = parseDate(date);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}

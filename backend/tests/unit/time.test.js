@@ -2,10 +2,14 @@
 // (FR-030, SC-010, C11).
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   danishDayBounds,
+  danishLocalToUtc,
+  danishTimeHHMM,
   danishWeekday,
   formatDanish,
   formatDanishTime,
+  isoWeekday,
   toDanishDate,
 } from '../../src/lib/time.js';
 import { createClock } from '../../src/lib/clock.js';
@@ -70,5 +74,37 @@ describe('clock', () => {
   it('følger systemets ur uden fast tidspunkt', () => {
     const clock = createClock();
     expect(Math.abs(clock.now().getTime() - Date.now())).toBeLessThan(1000);
+  });
+});
+
+// Fase 2 T006: danske klokkeslæt i takeaways opsætning omregnes pr. dato (FR-029, SC-009, R5).
+describe('danishLocalToUtc', () => {
+  it('kl. 16.00 er 14:00Z den 23/10-2026 (sommertid) og 15:00Z den 26/10-2026 (vintertid)', () => {
+    const summer = danishLocalToUtc('2026-10-23', '16:00');
+    const winter = danishLocalToUtc('2026-10-26', '16:00');
+    expect(summer.toISOString()).toBe('2026-10-23T14:00:00.000Z');
+    expect(winter.toISOString()).toBe('2026-10-26T15:00:00.000Z');
+    expect(formatDanishTime(summer)).toBe('16.00');
+    expect(formatDanishTime(winter)).toBe('16.00');
+    expect(formatDanish(winter)).toBe('26.10.2026 kl. 16.00');
+    expect(danishTimeHHMM(summer)).toBe('16:00');
+  });
+
+  it('virker på skiftedagen og ved midnat', () => {
+    expect(danishLocalToUtc('2026-10-25', '12:00').toISOString()).toBe('2026-10-25T11:00:00.000Z');
+    expect(danishLocalToUtc('2026-03-29', '12:00').toISOString()).toBe('2026-03-29T10:00:00.000Z');
+    expect(danishLocalToUtc('2026-12-10', '00:00').toISOString()).toBe('2026-12-09T23:00:00.000Z');
+  });
+
+  it('afviser et ugyldigt klokkeslæt', () => {
+    expect(() => danishLocalToUtc('2026-12-10', '16')).toThrow();
+  });
+});
+
+describe('isoWeekday og addDays', () => {
+  it('mandag er 1 og søndag 7; addDays går over månedsskiftet', () => {
+    expect(isoWeekday('2026-12-07')).toBe(1);
+    expect(isoWeekday('2026-12-13')).toBe(7);
+    expect(addDays('2026-10-30', 3)).toBe('2026-11-02');
   });
 });

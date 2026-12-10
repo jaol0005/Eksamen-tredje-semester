@@ -21,7 +21,7 @@ export function toUser(row) {
   };
 }
 
-const USER_COLUMNS = `id, email, name, role, default_hub_id, declared_guest_type, confirmed_guest_type,
+export const USER_COLUMNS = `id, email, name, role, default_hub_id, declared_guest_type, confirmed_guest_type,
   guest_type_confirmed_by, work_email, work_email_verified_at`;
 
 /**
@@ -83,5 +83,30 @@ export function createUserService({ db, locations, auth, bcryptCost = BCRYPT_COS
     return rows[0] ?? null;
   }
 
-  return { register, login, getUser };
+  /**
+   * Retter navn, standard-HUB eller angivet gæstetype (FR-002, FR-005). Den bekræftede gæstetype
+   * kan ikke ændres her; routen afviser alle andre felter.
+   * @param {string} userId
+   * @param {{ name?: string, defaultHubId?: string, declaredGuestType?: 'internal' | 'external' }} patch
+   */
+  async function updateProfile(userId, patch) {
+    if (patch.defaultHubId !== undefined && !(await locations.getActiveHub(patch.defaultHubId))) {
+      throw new ValidationError(undefined, [
+        { field: 'defaultHubId', message: "HUB'en findes ikke eller er lukket. Vælg en anden." },
+      ]);
+    }
+    const { rows } = await db.query(
+      `UPDATE users
+          SET name = COALESCE($2, name),
+              default_hub_id = COALESCE($3, default_hub_id),
+              declared_guest_type = COALESCE($4, declared_guest_type),
+              updated_at = now()
+        WHERE id = $1
+        RETURNING ${USER_COLUMNS}`,
+      [userId, patch.name ?? null, patch.defaultHubId ?? null, patch.declaredGuestType ?? null],
+    );
+    return toUser(rows[0]);
+  }
+
+  return { register, login, getUser, updateProfile };
 }

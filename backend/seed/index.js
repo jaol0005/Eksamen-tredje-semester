@@ -8,6 +8,7 @@
 import bcrypt from 'bcrypt';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { seedTakeaway } from './takeaway.js';
 
 export const SEED_HUBS = [
   {
@@ -25,6 +26,12 @@ export const SEED_HUBS = [
 
 export const SEED_PRICES = { internal: 3095, external: 6190 };
 export const SEED_PRICE_VALID_FROM = '2026-01-01T00:00:00+01:00';
+
+// Kassesystemets frokost-PLU'er (R9). Ukendte PLU'er tilføjes af importen som 'other'.
+export const SEED_POS_ITEMS = [
+  { plu: '378', name: 'Frokost intern', salesType: 'lunch', guestType: 'internal' },
+  { plu: '381', name: 'Frokost ekstern', salesType: 'lunch', guestType: 'external' },
+];
 
 export const SEED_TENANTS = [
   { name: 'Nordlys A/S', domains: ['nordlys.test'] },
@@ -53,9 +60,10 @@ export const SEED_USERS = [
 
 /**
  * @param {{ query: (text: string, params?: unknown[]) => Promise<{ rows: any[] }> }} db
- * @param {{ userPassword?: string, bcryptCost?: number }} options
+ * @param {{ userPassword?: string, bcryptCost?: number, takeaway?: Parameters<typeof seedTakeaway>[1] }} options
  */
-export async function seed(db, { userPassword, bcryptCost = 12 } = {}) {
+export async function seed(db, options = {}) {
+  const { userPassword, bcryptCost = 12 } = options;
   const hubIds = {};
   for (const hub of SEED_HUBS) {
     const { rows } = await db.query(
@@ -91,6 +99,16 @@ export async function seed(db, { userPassword, bcryptCost = 12 } = {}) {
        SELECT $1, $2, $3, $4
         WHERE NOT EXISTS (SELECT 1 FROM prices WHERE product_id = $1 AND guest_type = $2)`,
       [lunchId, guestType, amountOre, SEED_PRICE_VALID_FROM],
+    );
+  }
+
+  for (const item of SEED_POS_ITEMS) {
+    await db.query(
+      `INSERT INTO pos_items (plu_code, item_name, sales_type, guest_type) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (plu_code) DO UPDATE
+         SET sales_type = EXCLUDED.sales_type, guest_type = EXCLUDED.guest_type,
+             item_name = COALESCE(pos_items.item_name, EXCLUDED.item_name)`,
+      [item.plu, item.name, item.salesType, item.guestType],
     );
   }
 
@@ -138,7 +156,10 @@ export async function seed(db, { userPassword, bcryptCost = 12 } = {}) {
     }
   }
 
-  return { hubIds, lunchId };
+  // Fase 2: takeaway-retter, priser og afhentningsopsætning for de tre kantiner.
+  const takeaway = await seedTakeaway(db, options.takeaway);
+
+  return { hubIds, lunchId, takeaway };
 }
 
 // Kørt som script: node seed/index.js

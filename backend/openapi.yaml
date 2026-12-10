@@ -30,6 +30,9 @@ tags:
   - { name: lunch, description: Køb af frokost og betalingsskærm (modul lunch) }
   - { name: payments, description: Betalinger, webhook og simuleret gateway (modul payments) }
   - { name: admin, description: Stamdata og gæstetyper; kun rollen admin (FR-026, FR-027) }
+  - { name: takeaway, description: Gæstens bestilling og betaling (modul takeaway; rolle guest) }
+  - { name: takeaway-staff, description: Køkkenets oversigt og status (modul takeaway; rolle staff) }
+  - { name: takeaway-admin, description: Afhentningsopsætning og retter pr. salgssted (modul takeaway; rolle admin) }
 
 paths:
   /health:
@@ -747,6 +750,338 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # --- Fase 2: takeaway (openapi-takeaway.yaml) ---
+  /takeaway/pickup-options:
+    get:
+      tags: [takeaway]
+      summary: Salgssteder, dage og tidspunkter, der kan vælges til afhentning (FR-005, FR-006, FR-008 trin 2)
+      description: |
+        Kun salgssteder med takeaway slået til. HUB'er uden et takeaway-salgssted er ikke med.
+        Serveren laver tidspunkterne ud fra afhentningsopsætningen, fristen og horisonten i dansk
+        tid (research R5). preselected er det første ledige tidspunkt på standard-HUB'ens første
+        takeaway-salgssted, eller i den HUB, hubId angiver.
+      parameters:
+        - { name: hubId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PickupOptions' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /takeaway/menu:
+    get:
+      tags: [takeaway]
+      summary: Takeaway-retter for et salgssted og en dag med pris for gæstens bekræftede gæstetype (FR-003, FR-007, FR-009, FR-008 trin 1)
+      description: |
+        Uden parametre bruges det forvalgte salgssted og den forvalgte dag fra pickup-options.
+        Deaktiverede retter er ikke med. Udsolgte retter er med som available = false
+        (unavailableReason = sold_out).
+      parameters:
+        - { name: salesPointId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: pickupDate, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayMenu' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /takeaway/orders:
+    post:
+      tags: [takeaway]
+      summary: Opret en takeaway-bestilling og start betalingen (FR-004–FR-010, FR-013, FR-014, FR-008 trin 3)
+      description: |
+        I én databasetransaktion validerer serveren salgssted, tidspunkt og retter, slår prisen op
+        for den bekræftede gæstetype og opretter betalingen (pending) og bestillingen med linjer.
+        Beløb, stykpriser og gæstetype låses (FR-010). Derefter startes betalingen hos gatewayen
+        (research R2).
+
+        Idempotens: samme Idempotency-Key fra samme bruger returnerer den samme bestilling (200).
+        Har gæsten en anden afventende takeaway-betaling, svares 409 PAYMENT_PENDING med
+        pendingOrderId (research R3).
+
+        price, amountOre, unitPriceOre, guestType og andre ukendte felter giver 400 (FR-010).
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayOrderCreate' } } }
+      responses:
+        '201': { description: Oprettet, content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayOrderStarted' } } } }
+        '200': { description: Samme Idempotency-Key er brugt før; den eksisterende bestilling returneres, content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayOrderStarted' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: PAYMENT_PENDING (en anden takeaway-betaling afventer; pendingOrderId er sat)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422':
+          description: SLOT_UNAVAILABLE (tidspunktet kan ikke vælges) eller ITEM_UNAVAILABLE (en ret er deaktiveret, udsolgt eller udleveres ikke på salgsstedet; retterne står i details)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
+
+  /takeaway/orders/mine:
+    get:
+      tags: [takeaway]
+      summary: Egne bestillinger, kommende først og derefter tidligere (FR-017)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TakeawayOrder' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /takeaway/orders/{orderId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    get:
+      tags: [takeaway]
+      summary: Status og ordrebekræftelse for en bestilling (FR-016, FR-017; pollet efter betalingen og målt af k6, FR-035)
+      description: |
+        Ordrenummer, retter, afhentning og "Testbetaling" vises kun som ordrebekræftelse, når
+        canShowConfirmation er true (betalingen er bekræftet). Er betalingen pending efter
+        tilbagevenden, kan kaldet udløse en verificering i baggrunden.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayOrder' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /takeaway/orders/{orderId}/verify:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    post:
+      tags: [takeaway]
+      summary: Bed backenden verificere betalingen hos gatewayen (C2, FR-011, FR-013)
+      description: |
+        Klienten kan ikke melde betalingen gennemført. Kaldet udløser kun PaymentService.verify() og er
+        idempotent: gentagne og samtidige kald giver præcis én bekræftelse og højst én betalt
+        bestilling. Svarer gatewayen ikke inden for timeouten, er status stadig awaiting_payment (200).
+      responses:
+        '200': { description: Status efter verificering, content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayOrder' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /takeaway/orders/{orderId}/checkout:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    get:
+      tags: [takeaway]
+      summary: Data til betalingssiden (trin 4), også når siden genindlæses (FR-002, 001 FR-017a)
+      description: Kun mens betalingen afventer. Indeholder aldrig kortdata. Checkout.purchaseId er bestillingens id (K2).
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Betalingen er allerede afgjort (ALREADY_SETTLED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /takeaway/orders/{orderId}/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    post:
+      tags: [takeaway]
+      summary: Annullér en afventende betaling (FR-015; ikke en betalt bestilling)
+      description: |
+        Annullerer hos gatewayen, og bestillingen bliver failed. Viser gatewayen, at beløbet allerede er
+        trukket, bliver betalingen bekræftet i stedet, og bestillingen bliver paid. En betalt bestilling
+        kan ikke annulleres i appen (spec, Uden for omfanget).
+      responses:
+        '200': { description: Status efter annulleringen, content: { application/json: { schema: { $ref: '#/components/schemas/TakeawayOrder' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Betalingen er allerede afgjort (ALREADY_SETTLED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
+
+  /staff/takeaway/overview:
+    get:
+      tags: [takeaway-staff]
+      summary: Betalte bestillinger og produktionsliste for en HUB og en dag (FR-019–FR-021, FR-024)
+      description: |
+        Kun bestillinger med en bekræftet betaling (fulfilment_status er sat). Afventende, afviste,
+        annullerede og udløbne vises ikke (FR-012). Bestillingerne er grupperet og sorteret efter
+        afhentningstidspunkt. Appen henter oversigten igen hvert refreshSeconds sekund (10), så en
+        ny bestilling vises inden for 30 sekunder (SC-003). Svaret har Cache-Control: no-store.
+        Kun rollen staff (research R8).
+      parameters:
+        - { name: hubId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: date, in: query, required: false, description: 'Dansk dato; i dag, hvis den mangler', schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StaffOverview' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /staff/takeaway/orders/{orderId}/ready:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    post:
+      tags: [takeaway-staff]
+      summary: Markér en betalt bestilling som klar til afhentning (FR-022)
+      description: paid → ready. En bestilling, der allerede er klar, ændres ikke (200).
+      responses:
+        '200': { description: Bestillingen efter markeringen, content: { application/json: { schema: { $ref: '#/components/schemas/StaffOrder' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Findes ikke eller er ikke betalt (NOT_FOUND), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: INVALID_STATUS_CHANGE (udleveret eller ikke afhentet), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /staff/takeaway/orders/{orderId}/collect:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    post:
+      tags: [takeaway-staff]
+      summary: Markér en betalt eller klar bestilling som udleveret (FR-018, FR-022, FR-023)
+      description: |
+        paid eller ready → collected, kun på afhentningsdagen til og med 23.59.59 dansk tid. Højst én
+        udlevering, også ved samtidige tryk: den anden får 409 ALREADY_COLLECTED ("Allerede udleveret").
+      responses:
+        '200': { description: Bestillingen efter udleveringen, content: { application/json: { schema: { $ref: '#/components/schemas/StaffOrder' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Findes ikke eller er ikke betalt (NOT_FOUND), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: ALREADY_COLLECTED eller PICKUP_DAY_OVER (afhentningsdagen er slut; bestillingen er ikke afhentet), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /staff/takeaway/orders/{orderId}/undo:
+    parameters:
+      - { $ref: '#/components/parameters/OrderId' }
+    post:
+      tags: [takeaway-staff]
+      summary: Fortryd personalets seneste markering samme dag (FR-022)
+      description: |
+        Vender den seneste aktive markering fra personalet om (Klar eller Udleveret). Bestillingen får
+        sin tidligere status, og en fortrudt udlevering fjerner udleveringstidspunktet. Kun på
+        afhentningsdagen. Systemets markeringer (Betalt, Ikke afhentet) kan ikke fortrydes.
+      responses:
+        '200': { description: Bestillingen efter fortrydelsen, content: { application/json: { schema: { $ref: '#/components/schemas/StaffOrder' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Findes ikke eller er ikke betalt (NOT_FOUND), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: NOTHING_TO_UNDO eller PICKUP_DAY_OVER, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /staff/takeaway/sales-points/{salesPointId}/sold-out/{productId}:
+    parameters:
+      - { $ref: '#/components/parameters/SalesPointId' }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: date, in: query, required: false, description: 'Dansk dato; i dag, hvis den mangler', schema: { type: string, format: date } }
+    put:
+      tags: [takeaway-staff]
+      summary: Markér en ret som udsolgt for en dag på et salgssted (FR-024)
+      description: Idempotent. Gælder kun nye bestillinger; betalte bestillinger er uændrede.
+      responses:
+        '204': { description: Markeret som udsolgt }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Salgsstedet udleverer ikke retten (NOT_FOUND), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      tags: [takeaway-staff]
+      summary: Fjern markeringen som udsolgt (FR-024)
+      description: Idempotent.
+      responses:
+        '204': { description: Markeringen er fjernet }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/takeaway/sales-points:
+    get:
+      tags: [takeaway-admin]
+      summary: Alle salgssteder med takeaway-opsætning og retter (FR-025, FR-026)
+      description: Salgssteder uden opsætning er med som enabled = false og settings = null.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdminTakeawaySalesPoint' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/takeaway/sales-points/{salesPointId}/settings:
+    parameters:
+      - { $ref: '#/components/parameters/SalesPointId' }
+    put:
+      tags: [takeaway-admin]
+      summary: Slå takeaway til eller fra og sæt afhentningstider, frist og horisont for et salgssted (FR-005, FR-006, FR-025, FR-026)
+      description: Ændrer aldrig salgssted, tidspunkt, retter eller beløb på oprettede bestillinger.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TakeawaySettings' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminTakeawaySalesPoint' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/takeaway/sales-points/{salesPointId}/offerings:
+    parameters:
+      - { $ref: '#/components/parameters/SalesPointId' }
+    put:
+      tags: [takeaway-admin]
+      summary: Angiv hvilke takeaway-retter salgsstedet udleverer (FR-025)
+      description: Erstatter listen. Kun produkter med kind = takeaway. Oprettede bestillinger ændres ikke.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [productIds]
+              properties:
+                productIds: { type: array, uniqueItems: true, maxItems: 50, items: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminTakeawaySalesPoint' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/takeaway/sales-points/{salesPointId}/closed-dates:
+    parameters:
+      - { $ref: '#/components/parameters/SalesPointId' }
+    post:
+      tags: [takeaway-admin]
+      summary: Luk takeaway en bestemt dag, fx en helligdag (FR-026, spec Assumptions)
+      description: Idempotent. Betalte bestillinger til dagen beholder deres tidspunkt og vises stadig i køkkenet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [date]
+              properties:
+                date: { type: string, format: date }
+                note: { type: string, maxLength: 100 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminTakeawaySalesPoint' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/takeaway/sales-points/{salesPointId}/closed-dates/{date}:
+    parameters:
+      - { $ref: '#/components/parameters/SalesPointId' }
+      - { name: date, in: path, required: true, schema: { type: string, format: date } }
+    delete:
+      tags: [takeaway-admin]
+      summary: Åbn en lukket dag igen (FR-026)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminTakeawaySalesPoint' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -779,6 +1114,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    SalesPointId:
+      name: salesPointId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
 
   responses:
     BadRequest: { description: Ugyldigt input (VALIDATION_ERROR), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -799,7 +1144,9 @@ components:
           type: string
           enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, INACTIVE, PAYMENT_PENDING,
                  ALREADY_SETTLED, NOT_CONFIRMED, RECEIPT_EXPIRED, LINK_EXPIRED, WORK_EMAIL_TAKEN,
-                 GATEWAY_ERROR, GATEWAY_TIMEOUT, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
+                 GATEWAY_ERROR, GATEWAY_TIMEOUT, SERVICE_UNAVAILABLE, INTERNAL_ERROR,
+                 SLOT_UNAVAILABLE, ITEM_UNAVAILABLE, ALREADY_COLLECTED, PICKUP_DAY_OVER,
+                 INVALID_STATUS_CHANGE, NOTHING_TO_UNDO]
         message: { type: string, example: "Betalingen blev afvist. Prøv igen, eller vælg en anden betalingsmetode." }
         details:
           type: array
@@ -809,11 +1156,12 @@ components:
               field: { type: string }
               message: { type: string }
         pendingPurchaseId: { type: string, format: uuid, description: Kun ved PAYMENT_PENDING }
+        pendingOrderId: { type: string, format: uuid, description: Kun ved PAYMENT_PENDING fra takeaway (fase 2) }
         requestId: { type: string, description: Samme id som i loggen }
 
     GuestType: { type: string, enum: [internal, external] }
     Role: { type: string, enum: [guest, staff, admin] }
-    ProductKind: { type: string, enum: [lunch], description: Fase 2 tilføjer takeaway }
+    ProductKind: { type: string, enum: [lunch, takeaway], description: takeaway fra fase 2 }
     PaymentMethod: { type: string, enum: [card, mobilepay, apple_pay] }
     PaymentChannel: { type: string, enum: [nets_test, simulated] }
     PaymentStatus: { type: string, enum: [pending, confirmed, declined, cancelled, expired] }
@@ -1035,7 +1383,7 @@ components:
         userId: { type: string, format: uuid }
         hub: { type: string }
         salesPoint: { type: string }
-        purpose: { type: string, enum: [lunch] }
+        purpose: { type: string, enum: [lunch, takeaway] }
         guestType: { $ref: '#/components/schemas/GuestType' }
         method: { $ref: '#/components/schemas/PaymentMethod' }
         channel: { $ref: '#/components/schemas/PaymentChannel' }
@@ -1090,3 +1438,258 @@ components:
         returnUrl: { type: string, format: uri, description: Hvor appen skal hen efter godkendelse eller afvisning }
         approvalUrl: { type: [string, 'null'], format: uri, description: 'Kun Apple Pay: link (og QR-kode) til det simulerede ark på telefonen, /wallet/{linkToken}. Udløber efter 15 minutter' }
         salesPoint: { type: string, example: Kantinen, description: Salgsstedet, som arket viser }
+
+    # --- Nye skemaer i fase 2 ---
+    TakeawayOrderStatus:
+      type: string
+      enum: [awaiting_payment, paid, ready, collected, not_collected, failed]
+      description: Udledt af betalingens status og fulfilment_status (research R6)
+    StaffOrderStatus:
+      type: string
+      enum: [paid, ready, collected, not_collected]
+
+    PickupSlot:
+      type: object
+      required: [pickupAt, timeLocal]
+      properties:
+        pickupAt: { type: string, format: date-time, description: UTC; sendes uændret i TakeawayOrderCreate }
+        timeLocal: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$', example: '16:00', description: Dansk klokkeslæt }
+
+    PickupDay:
+      type: object
+      required: [date, weekday, cutoffAt, slots]
+      properties:
+        date: { type: string, format: date }
+        weekday: { type: string, example: Fredag }
+        cutoffAt: { type: string, format: date-time, description: Bestillingsfristen i UTC (kl. 14.00 dansk tid i testdata) }
+        slots: { type: array, items: { $ref: '#/components/schemas/PickupSlot' }, description: 'Kun tidspunkter, der stadig kan vælges' }
+
+    PickupSalesPoint:
+      type: object
+      required: [salesPoint, days]
+      properties:
+        salesPoint: { $ref: '#/components/schemas/SalesPoint' }
+        days: { type: array, items: { $ref: '#/components/schemas/PickupDay' } }
+
+    PickupOptions:
+      type: object
+      required: [hubs, preselected]
+      properties:
+        hubs:
+          type: array
+          description: Kun HUB'er med mindst ét takeaway-salgssted; standard-HUB'en først
+          items:
+            type: object
+            required: [hub, salesPoints]
+            properties:
+              hub: { $ref: '#/components/schemas/Hub' }
+              salesPoints: { type: array, items: { $ref: '#/components/schemas/PickupSalesPoint' } }
+        preselected:
+          type: [object, 'null']
+          description: Det første ledige tidspunkt (FR-008 trin 2). null, hvis intet kan vælges
+          required: [salesPointId, pickupDate, pickupAt]
+          properties:
+            salesPointId: { type: string, format: uuid }
+            pickupDate: { type: string, format: date }
+            pickupAt: { type: string, format: date-time }
+
+    TakeawayMenuItem:
+      type: object
+      required: [productId, name, priceOre, available]
+      properties:
+        productId: { type: string, format: uuid }
+        name: { type: string, example: Dagens varme ret HUB2 }
+        description: { type: string }
+        priceOre: { type: integer, example: 4000, description: Pris for gæstens bekræftede gæstetype }
+        available: { type: boolean }
+        unavailableReason: { type: [string, 'null'], enum: [sold_out, null] }
+
+    TakeawayMenu:
+      type: object
+      required: [salesPoint, pickupDate, guestType, items, paymentMethods, maxQuantity]
+      properties:
+        salesPoint: { $ref: '#/components/schemas/SalesPoint' }
+        pickupDate: { type: string, format: date }
+        guestType: { $ref: '#/components/schemas/GuestType' }
+        items: { type: array, items: { $ref: '#/components/schemas/TakeawayMenuItem' } }
+        paymentMethods: { type: array, items: { $ref: '#/components/schemas/PaymentMethodOption' } }
+        maxQuantity: { type: integer, const: 20, description: Højst 20 stk. pr. bestilling }
+
+    TakeawayOrderCreate:
+      type: object
+      additionalProperties: false
+      required: [salesPointId, pickupAt, method, lines]
+      properties:
+        salesPointId: { type: string, format: uuid }
+        pickupAt: { type: string, format: date-time, description: Et pickupAt fra PickupSlot }
+        method: { $ref: '#/components/schemas/PaymentMethod' }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [productId, quantity]
+            properties:
+              productId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1, maximum: 20 }
+
+    TakeawayOrderStarted:
+      type: object
+      required: [orderId, paymentId, amountOre, method, channel, checkout]
+      properties:
+        orderId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        amountOre: { type: integer }
+        method: { $ref: '#/components/schemas/PaymentMethod' }
+        channel: { $ref: '#/components/schemas/PaymentChannel' }
+        checkout: { $ref: '#/components/schemas/Checkout' }
+
+    TakeawayOrderLine:
+      type: object
+      required: [productId, productName, quantity, unitPriceOre, amountOre]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        quantity: { type: integer }
+        unitPriceOre: { type: integer }
+        amountOre: { type: integer }
+
+    TakeawayOrder:
+      type: object
+      required: [orderId, paymentId, hub, salesPoint, pickupAt, pickupDate, pickupTimeLocal, lines, amountOre, guestType, method, channel, status, statusLabel, isTest, label, createdAt, canShowConfirmation]
+      properties:
+        orderId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        orderNumber: { type: [string, 'null'], pattern: '^T-[0-9]{3}$', example: T-042, description: 'Sat, når betalingen er bekræftet' }
+        hub: { type: string, example: HUB2 }
+        salesPoint: { type: string, example: Kantinen }
+        pickupAt: { type: string, format: date-time }
+        pickupDate: { type: string, format: date }
+        pickupTimeLocal: { type: string, example: '16:00' }
+        lines: { type: array, items: { $ref: '#/components/schemas/TakeawayOrderLine' } }
+        amountOre: { type: integer }
+        guestType: { $ref: '#/components/schemas/GuestType' }
+        method: { $ref: '#/components/schemas/PaymentMethod' }
+        channel: { $ref: '#/components/schemas/PaymentChannel' }
+        channelLabel: { type: [string, 'null'], example: Simuleret }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        status: { $ref: '#/components/schemas/TakeawayOrderStatus' }
+        statusLabel: { type: string, example: Klar til afhentning }
+        message: { type: [string, 'null'], description: Dansk forklaring og næste skridt ved Ikke gennemført }
+        isTest: { type: boolean, const: true }
+        label: { type: string, const: Testbetaling }
+        createdAt: { type: string, format: date-time }
+        confirmedAt: { type: [string, 'null'], format: date-time }
+        collectedAt: { type: [string, 'null'], format: date-time }
+        canShowConfirmation: { type: boolean, description: 'true, når betalingen er bekræftet' }
+
+    StaffOrder:
+      type: object
+      required: [orderId, orderNumber, guestName, salesPoint, pickupAt, pickupTimeLocal, lines, status, statusLabel, canUndo]
+      properties:
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string, example: T-042 }
+        guestName: { type: string, description: Kun navnet; ingen mail eller gæstetype (research R8) }
+        salesPoint: { type: string }
+        pickupAt: { type: string, format: date-time }
+        pickupTimeLocal: { type: string, example: '15:30' }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [productName, quantity]
+            properties:
+              productName: { type: string }
+              quantity: { type: integer }
+        status: { $ref: '#/components/schemas/StaffOrderStatus' }
+        statusLabel: { type: string, example: Betalt }
+        readyAt: { type: [string, 'null'], format: date-time }
+        collectedAt: { type: [string, 'null'], format: date-time }
+        canUndo: { type: boolean, description: 'true, når der er en markering fra personalet, der kan fortrydes i dag' }
+
+    ProductionCount:
+      type: object
+      required: [productId, productName, quantity]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        quantity: { type: integer }
+
+    StaffOverview:
+      type: object
+      required: [hub, date, generatedAt, refreshSeconds, slots, production, soldOut]
+      properties:
+        hub: { $ref: '#/components/schemas/Hub' }
+        date: { type: string, format: date }
+        generatedAt: { type: string, format: date-time }
+        refreshSeconds: { type: integer, const: 10 }
+        slots:
+          type: array
+          description: Sorteret efter afhentningstidspunkt (FR-019)
+          items:
+            type: object
+            required: [pickupAt, timeLocal, orders]
+            properties:
+              pickupAt: { type: string, format: date-time }
+              timeLocal: { type: string, example: '15:00' }
+              orders: { type: array, items: { $ref: '#/components/schemas/StaffOrder' } }
+        production:
+          type: object
+          description: Produktionsliste (FR-020). Summen af de betalte bestillinger
+          required: [total, bySlot]
+          properties:
+            total: { type: array, items: { $ref: '#/components/schemas/ProductionCount' } }
+            bySlot:
+              type: array
+              items:
+                type: object
+                required: [pickupAt, timeLocal, items]
+                properties:
+                  pickupAt: { type: string, format: date-time }
+                  timeLocal: { type: string }
+                  items: { type: array, items: { $ref: '#/components/schemas/ProductionCount' } }
+        soldOut:
+          type: array
+          description: Retter, der er markeret udsolgt i HUB'en den dag (FR-024)
+          items:
+            type: object
+            required: [salesPointId, productId, productName]
+            properties:
+              salesPointId: { type: string, format: uuid }
+              productId: { type: string, format: uuid }
+              productName: { type: string }
+
+    TakeawaySettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, weekdays, windowStart, windowEnd, slotMinutes, orderCutoff, horizonDays]
+      properties:
+        enabled: { type: boolean, description: Takeaway slået til for salgsstedet (FR-025) }
+        weekdays: { type: array, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, example: [1, 2, 3, 4, 5], description: ISO-ugedage; 1 = mandag }
+        windowStart: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$', example: '15:00', description: Dansk klokkeslæt }
+        windowEnd: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$', example: '17:00', description: Dansk klokkeslæt; efter windowStart }
+        slotMinutes: { type: integer, enum: [5, 10, 15, 20, 30, 60], default: 15 }
+        orderCutoff: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$', example: '14:00', description: Frist samme dag; senest windowStart }
+        horizonDays: { type: integer, minimum: 1, maximum: 14, default: 5, description: 'Åbne dage frem, i dag medregnet' }
+
+    AdminTakeawaySalesPoint:
+      type: object
+      required: [salesPoint, enabled, settings, offeringProductIds, closedDates]
+      properties:
+        salesPoint: { $ref: '#/components/schemas/SalesPoint' }
+        enabled: { type: boolean }
+        settings:
+          oneOf:
+            - { $ref: '#/components/schemas/TakeawaySettings' }
+            - { type: 'null' }
+        offeringProductIds: { type: array, items: { type: string, format: uuid } }
+        closedDates:
+          type: array
+          items:
+            type: object
+            required: [date]
+            properties:
+              date: { type: string, format: date }
+              note: { type: [string, 'null'] }

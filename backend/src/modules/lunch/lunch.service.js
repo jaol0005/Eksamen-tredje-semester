@@ -1,7 +1,8 @@
 // Frokost: menu, køb og status (FR-002, FR-006–FR-012, FR-014). Modulet ejer lunch_purchases og
 // bruger users, locations, catalog og payments gennem deres services (plan.md, "Moduler og grænser").
-import { ConflictError, NotFoundError } from '../../http/errors.js';
-import { toDanishDate } from '../../lib/time.js';
+import { ConflictError, GoneError, NotFoundError } from '../../http/errors.js';
+import { dailyTheme } from '../../lib/daily-theme.js';
+import { danishWeekday, toDanishDate } from '../../lib/time.js';
 import { toHub } from '../locations/location.service.js';
 
 export const PURPOSE = 'lunch';
@@ -49,13 +50,22 @@ const PURCHASE_SELECT = `
  * @param {{
  *   db: ReturnType<typeof import('../../db/index.js').createDb>,
  *   clock: { now(): Date },
+ *   config: { DAILY_THEME_SECRET: string },
  *   locations: ReturnType<typeof import('../locations/location.service.js').createLocationService>,
  *   catalog: ReturnType<typeof import('../catalog/catalog.service.js').createCatalogService>,
  *   payments: ReturnType<typeof import('../payments/payment.service.js').createPaymentService>,
  *   gatewayRouter: ReturnType<typeof import('../../adapters/payment-gateway/GatewayRouter.js').createGatewayRouter>,
  * }} deps
  */
-export function createLunchService({ db, clock, locations, catalog, payments, gatewayRouter }) {
+export function createLunchService({
+  db,
+  clock,
+  config,
+  locations,
+  catalog,
+  payments,
+  gatewayRouter,
+}) {
   /** Kontraktens Purchase. canShowReceipt: bekræftet i dag (dansk tid, FR-021). */
   function toPurchase(row) {
     const today = toDanishDate(clock.now());
@@ -223,6 +233,41 @@ export function createLunchService({ db, clock, locations, catalog, payments, ga
 
     async getPurchase(user, purchaseId) {
       return toPurchase(await ownedRow(user, purchaseId));
+    },
+
+    /**
+     * Betalingsskærmens data med dagens udtryk (FR-018–FR-021, US2 scenarie 4). Kun for en
+     * bekræftet betaling, hvis bekræftelse er fra i dag dansk tid (til og med 23.59.59).
+     */
+    async getReceipt(user, purchaseId) {
+      const row = await ownedRow(user, purchaseId);
+      if (row.status !== 'confirmed' || !row.confirmed_at) {
+        throw new ConflictError(
+          'NOT_CONFIRMED',
+          'Betalingen er ikke bekræftet, så betalingsskærmen kan ikke vises. Se status under "Mine køb".',
+        );
+      }
+      const serviceDate = toDanishDate(row.confirmed_at);
+      if (serviceDate !== toDanishDate(clock.now())) {
+        throw new GoneError(
+          'RECEIPT_EXPIRED',
+          'Betalingen gælder ikke længere. Betalingsskærmen kan kun vises samme dag, som du betalte.',
+        );
+      }
+      return {
+        purchaseId: row.purchase_id,
+        label: 'Testbetaling',
+        isTest: true,
+        channel: row.channel,
+        channelLabel: row.channel === 'simulated' ? 'Simuleret' : null,
+        serviceDate,
+        weekday: danishWeekday(serviceDate),
+        hub: row.hub_code,
+        salesPoint: row.sales_point_name,
+        productName: row.product_name,
+        paidAt: row.confirmed_at.toISOString(),
+        theme: dailyTheme(serviceDate, config.DAILY_THEME_SECRET),
+      };
     },
 
     async listMine(user, limit = 30) {

@@ -90,6 +90,13 @@ export default function LunchReturn() {
 
   const status = purchase?.status;
 
+  // Bekræftet af backenden → betalingsskærmen åbnes automatisk (FR-018). replace, så "tilbage"
+  // ikke fører til retur-siden igen.
+  const openReceipt = status === 'confirmed' && purchase?.canShowReceipt;
+  useEffect(() => {
+    if (openReceipt) router.replace(`/receipt/${purchaseId}`);
+  }, [openReceipt, purchaseId, router]);
+
   return (
     <View style={{ flex: 1 }}>
       <TestEnvironmentBanner
@@ -144,7 +151,7 @@ export default function LunchReturn() {
         ) : null}
 
         {status === 'confirmed' && purchase ? (
-          // Midlertidig visning, indtil betalingsskærmen findes (US2, T066).
+          // Vises kort, mens appen skifter til betalingsskærmen (og hvis skiftet ikke sker).
           <View style={styles.paid}>
             <Text style={styles.paidTitle}>Betalt – Testbetaling</Text>
             <Text style={styles.paidText}>
@@ -152,6 +159,15 @@ export default function LunchReturn() {
             </Text>
             {purchase.channel === 'simulated' ? (
               <Text style={styles.paidText}>Simuleret</Text>
+            ) : null}
+            {purchase.canShowReceipt ? (
+              <View style={{ marginTop: 12, alignSelf: 'stretch' }}>
+                <Button
+                  title="Vis betalingsskærm"
+                  variant="secondary"
+                  onPress={() => router.replace(`/receipt/${purchase.purchaseId}`)}
+                />
+              </View>
             ) : null}
           </View>
         ) : null}

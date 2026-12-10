@@ -18,6 +18,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly details?: ApiErrorBody['details'];
   readonly pendingPurchaseId?: string;
+  readonly pendingOrderId?: string;
   readonly requestId?: string;
 
   // code er kontraktens Error.code, eller 'NETWORK', når serveren ikke kunne nås.
@@ -31,6 +32,7 @@ export class ApiError extends Error {
     this.code = body.code;
     this.details = body.details;
     this.pendingPurchaseId = body.pendingPurchaseId;
+    this.pendingOrderId = body.pendingOrderId;
     this.requestId = body.requestId;
   }
 }

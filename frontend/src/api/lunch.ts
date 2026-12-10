@@ -9,6 +9,7 @@ export type PurchaseStarted = Schemas['PurchaseStarted'];
 export type Checkout = Schemas['Checkout'];
 export type SimulatedCheckout = Schemas['SimulatedCheckout'];
 export type PaymentMethod = Schemas['PaymentMethod'];
+export type Receipt = Schemas['Receipt'];
 
 export const getMenu = (hubId?: string) =>
   api<Menu>('GET', `/lunch/menu${hubId ? `?hubId=${encodeURIComponent(hubId)}` : ''}`);
@@ -27,6 +28,10 @@ export const verifyPurchase = (id: string) =>
   api<Purchase>('POST', `/lunch/purchases/${id}/verify`);
 export const cancelPurchase = (id: string) =>
   api<Purchase>('POST', `/lunch/purchases/${id}/cancel`);
+export const listMyPurchases = (limit = 30) =>
+  api<Purchase[]>('GET', `/lunch/purchases/mine?limit=${limit}`);
+/** Betalingsskærmens data; 409 NOT_CONFIRMED eller 410 RECEIPT_EXPIRED ellers (FR-018, FR-021). */
+export const getReceipt = (id: string) => api<Receipt>('GET', `/lunch/purchases/${id}/receipt`);
 export const getCheckout = (id: string) => api<Checkout>('GET', `/lunch/purchases/${id}/checkout`);
 
 export const getSimulated = (id: string) =>

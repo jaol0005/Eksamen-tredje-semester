@@ -399,7 +399,7 @@ efter giver receipt 410 (quickstart afsnit 3, punkt 5 og 6).
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T060 [P] [US2] Skriv unit-testen `backend/tests/unit/daily-theme.test.js`:
+- [X] T060 [P] [US2] Skriv unit-testen `backend/tests/unit/daily-theme.test.js`:
   - Samme dato giver samme udtryk.
   - 60 datoer i træk fra 2026-09-01 og alle datoer i 2026–2028: to datoer i træk har aldrig samme farve.
   - `colorIndex` er 0–6, og `symbol` er et af de 12 i kontrakten.
@@ -407,7 +407,7 @@ efter giver receipt 410 (quickstart afsnit 3, punkt 5 og 6).
   - Kl. 23.59.59 og 00.00.00 dansk tid giver hver sin dato.
 
   (FR-019, SC-006, C3, C11)
-- [ ] T061 [P] [US2] Skriv integrationstesten `backend/tests/integration/lunch-receipt.test.js` med falsk ur:
+- [X] T061 [P] [US2] Skriv integrationstesten `backend/tests/integration/lunch-receipt.test.js` med falsk ur:
   - En bekræftet betaling fra i dag → 200 med `label = 'Testbetaling'`, `serviceDate`, `weekday`, HUB, salgssted og `theme`, og `channelLabel = 'Simuleret'` ved en simuleret kanal. Svaret valideres mod `Receipt`.
   - `pending`, `declined` og `cancelled` → 409 `NOT_CONFIRMED` uden `theme`.
   - Bekræftet kl. 10.00 og hentet kl. 23.59.59 dansk tid → 200. Hentet kl. 00.00.00 næste dag → 410 `RECEIPT_EXPIRED`.
@@ -419,31 +419,31 @@ efter giver receipt 410 (quickstart afsnit 3, punkt 5 og 6).
 
 ### Implementation for User Story 2
 
-- [ ] T062 [US2] Opret `backend/src/lib/daily-theme.js` (kerne) som beskrevet i research R6:
+- [X] T062 [US2] Opret `backend/src/lib/daily-theme.js` (kerne) som beskrevet i research R6:
   - Blokke på 7 dage fra 2026-01-05.
   - `HMAC-SHA256(DAILY_THEME_SECRET, 'colors:' + blokstart)` giver en permutation af 7 farver. Har den forrige blok samme sidste farve som denne bloks første, byttes første og anden.
   - Symbolet er `HMAC-SHA256(…, 'symbol:' + dato) mod 12`.
   - Paletten er 7 farver med kontrast på mindst 4.5:1 mod hvid tekst.
 
   (FR-019, C3, R6)
-- [ ] T063 [US2] Tilføj `GET /api/lunch/purchases/{id}/receipt` i `backend/src/modules/lunch/guest.routes.js` og `getReceipt()` i `lunch.service.js`. Betingelsen er `status = 'confirmed'`, og den danske dato for `payment_confirmations.confirmed_at` skal være i dag. Ellers svares 409 eller 410. Tilføj også `canShowReceipt` og `serviceDate` i `listMine()` og `getPurchase()` (FR-018, FR-021, C3)
-- [ ] T064 [P] [US2] Opret `frontend/src/components/DailyThemeBackground.tsx` (et mønster i dagens farve, der bevæger sig langsomt, med `react-native-reanimated`) og `frontend/src/components/symbols/` med de 12 symboler (`star`, `leaf`, `wave`, `heart`, `sun`, `moon`, `drop`, `flower`, `bolt`, `crown`, `anchor` og `bell`) som SVG. Symbolerne skal kunne skelnes uden farvesyn (FR-019, FR-020, C3)
-- [ ] T065 [US2] Opret `frontend/src/components/PaymentScreen.tsx` som en fuldskærm:
+- [X] T063 [US2] Tilføj `GET /api/lunch/purchases/{id}/receipt` i `backend/src/modules/lunch/guest.routes.js` og `getReceipt()` i `lunch.service.js`. Betingelsen er `status = 'confirmed'`, og den danske dato for `payment_confirmations.confirmed_at` skal være i dag. Ellers svares 409 eller 410. Tilføj også `canShowReceipt` og `serviceDate` i `listMine()` og `getPurchase()` (FR-018, FR-021, C3)
+- [X] T064 [P] [US2] Opret `frontend/src/components/DailyThemeBackground.tsx` (et mønster i dagens farve, der bevæger sig langsomt, med `react-native-reanimated`) og `frontend/src/components/symbols/` med de 12 symboler (`star`, `leaf`, `wave`, `heart`, `sun`, `moon`, `drop`, `flower`, `bolt`, `crown`, `anchor` og `bell`) som SVG. Symbolerne skal kunne skelnes uden farvesyn. SVG'en vises som data-URI i `<Image>` (browseren tegner den), så der ikke skal bruges en ekstra native-pakke; PWA'en kører kun i browseren (tilføjet 2026-12-10, C12) (FR-019, FR-020, C3)
+- [X] T065 [US2] Opret `frontend/src/components/PaymentScreen.tsx` som en fuldskærm:
   - Øverst "Testbetaling" (og "Simuleret" ved simuleret kanal).
   - Ugedag og dato med stor tekst, salgssted og HUB og dagens symbol stort.
   - `DailyThemeBackground`, et ur med sekunder og en synlig ringeffekt ved berøring.
   - Teksten skal kunne læses på en armslængdes afstand.
 
   (FR-018, FR-019, FR-020, US2 scenarie 1 og 2)
-- [ ] T066 [US2] Opret `frontend/app/(guest)/receipt/[id].tsx`:
+- [X] T066 [US2] Opret `frontend/app/(guest)/receipt/[id].tsx`:
   - Skærmen henter receipt og viser `PaymentScreen`, men kun ved 200.
   - Den henter igen, når appen kommer i forgrunden og ved midnat dansk tid. Ved 410 lukker den og viser "Betalingen gælder ikke længere".
   - Wake Lock holder skærmen tændt, hvor browseren understøtter det.
   - Ret `return.tsx`, så den åbner skærmen automatisk ved `confirmed`.
 
   (FR-018, FR-021, Edge Cases "Skærmen er åben ved midnat")
-- [ ] T067 [US2] Opret `frontend/app/(guest)/purchases.tsx` ("Mine køb" med status, beløb og "Testbetaling"; knappen "Vis betalingsskærm" kun ved `canShowReceipt`) og et genvejskort til dagens betalte frokost på `frontend/app/(guest)/index.tsx` (FR-021, US2 scenarie 5 og 6)
-- [ ] T068 [US2] Gør PWA'en klar til iPhone i `frontend/app/+html.tsx` og `frontend/public/` med `apple-mobile-web-app-capable`, `apple-touch-icon`, `theme-color`, en manifest-fil, stående format og ingen zoom på betalingsskærmen (FR-023, R14)
+- [X] T067 [US2] Opret `frontend/app/(guest)/purchases.tsx` ("Mine køb" med status, beløb og "Testbetaling"; knappen "Vis betalingsskærm" kun ved `canShowReceipt`) og et genvejskort til dagens betalte frokost på `frontend/app/(guest)/index.tsx` (FR-021, US2 scenarie 5 og 6)
+- [X] T068 [US2] Gør PWA'en klar til iPhone i `frontend/app/+html.tsx` og `frontend/public/` med `apple-mobile-web-app-capable`, `apple-touch-icon`, `theme-color`, en manifest-fil, stående format og ingen zoom på betalingsskærmen. Zoom slås kun fra, mens betalingsskærmen er åben (`src/lib/web-screen.ts`), så resten af appen kan zoomes; ikonerne er lavet ud fra `assets/icon.png` (tilføjet 2026-12-10, C12) (FR-023, R14)
 
 **Checkpoint**: MVP'en (US1 + US2) er færdig og kan vises på iPhone, og T060–T061 består.
 
@@ -460,14 +460,14 @@ giver 400 (quickstart afsnit 4).
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T069 [P] [US3] Skriv integrationstesten `backend/tests/integration/users-profile.test.js`:
+- [X] T069 [P] [US3] Skriv integrationstesten `backend/tests/integration/users-profile.test.js`:
   - En ny bruger er ekstern med `role = guest`.
   - `PATCH /api/me` ændrer navn, `defaultHubId` og `declaredGuestType`.
   - `confirmedGuestType` eller `role` i `PATCH` → 400.
   - En ny standard-HUB ændrer salgsstederne i `GET /api/lunch/menu`.
 
   (FR-002, FR-005, FR-007, US3 scenarie 1 og 8, C11)
-- [ ] T070 [P] [US3] Skriv integrationstesten `backend/tests/integration/work-email.test.js` med mail-adapteren i hukommelsen og falsk ur:
+- [X] T070 [P] [US3] Skriv integrationstesten `backend/tests/integration/work-email.test.js` med mail-adapteren i hukommelsen og falsk ur:
   - `PUT /api/me/work-email` sender én mail med et link, og databasen har kun SHA-256-hashen.
   - Linket på et lejerdomæne → intern med `guest_type_confirmed_by = 'work_email'`.
   - Et domæne uden lejer → fortsat ekstern.
@@ -477,7 +477,7 @@ giver 400 (quickstart afsnit 4).
   - Tokenet står ikke i loggen.
 
   (FR-005, FR-005a, US3 scenarie 3–6, C7, C11)
-- [ ] T071 [P] [US3] Skriv integrationstesten `backend/tests/integration/lunch-price.test.js`:
+- [X] T071 [P] [US3] Skriv integrationstesten `backend/tests/integration/lunch-price.test.js`:
   - Ekstern → 6190 øre. Intern bekræftet via arbejdsmail → 3095. Intern bekræftet af admin → 3095. Angivet intern uden bekræftelse → 6190.
   - En prisændring efter oprettelsen ændrer ikke `payments.amount_ore`.
   - Bliver gæstetypen bekræftet, mens en betaling afventer, beholder betalingen sin gæstetype og sit beløb.
@@ -486,16 +486,16 @@ giver 400 (quickstart afsnit 4).
 
 ### Implementation for User Story 3
 
-- [ ] T072 [P] [US3] Opret `backend/src/adapters/mail/MailSender.js` (interfacet `send({ to, subject, text })`), `SmtpMailSender.js` (nodemailer mod `SMTP_HOST`/`SMTP_PORT`, afsender `MAIL_FROM`) og `InMemoryMailSender.js` (kun til tests) (FR-005a, C8, R7)
-- [ ] T073 [US3] Tilføj `PATCH /api/me` (navn, `defaultHubId` skal være en aktiv HUB, `declaredGuestType`) i `backend/src/modules/users/me.routes.js` og `user.service.js` (FR-002, FR-005)
-- [ ] T074 [US3] Opret `backend/src/modules/users/work-email.service.js` og tilføj ruterne i `me.routes.js`:
+- [X] T072 [P] [US3] Opret `backend/src/adapters/mail/MailSender.js` (interfacet `send({ to, subject, text })`), `SmtpMailSender.js` (nodemailer mod `SMTP_HOST`/`SMTP_PORT`, afsender `MAIL_FROM`) og `InMemoryMailSender.js` (kun til tests) (FR-005a, C8, R7)
+- [X] T073 [US3] Tilføj `PATCH /api/me` (navn, `defaultHubId` skal være en aktiv HUB, `declaredGuestType`) i `backend/src/modules/users/me.routes.js` og `user.service.js` (FR-002, FR-005)
+- [X] T074 [US3] Opret `backend/src/modules/users/work-email.service.js` og tilføj ruterne i `me.routes.js`:
   - `PUT /api/me/work-email` gemmer mailen som ikke-verificeret, fjerner en bekræftelse med `work_email` og opretter `email_verifications` (32 tilfældige bytes, SHA-256-hash og `expires_at` 24 timer frem). Linket `${PUBLIC_WEB_URL}/verify-email?token=` sendes med `MailSender`.
   - `DELETE /api/me/work-email`.
   - `POST /api/me/work-email/verify`: tjek af `used_at`, `expires_at` og at mailen er den samme; sæt `work_email_verified_at`. 409 ved overtrædelse af det unikke indeks. Hører domænet til en aktiv lejer, sættes intern med `work_email`.
 
   (FR-005, FR-005a, C7, R7)
-- [ ] T075 [P] [US3] Opret `frontend/app/(guest)/profile.tsx`. Profilen har skift af standard-HUB, "Jeg arbejder hos en lejer" med et felt til arbejdsmail, "Send link" og "Fjern". Status vises som "Ekstern", "Intern (bekræftet via arbejdsmail)", "Intern (bekræftet af admin)" eller "Angivet intern – afventer bekræftelse" (FR-002, FR-005, FR-005a, FR-025)
-- [ ] T076 [P] [US3] Opret `frontend/app/(guest)/verify-email.tsx`. Siden læser `token` fra adressen og kalder `POST /api/me/work-email/verify`. Den viser "Intern (bekræftet)" eller en dansk besked ved 410 ("Linket er udløbet eller brugt – send et nyt") og 409 ("Arbejdsmailen er allerede i brug") (FR-005a, US3 scenarie 5 og 6)
+- [X] T075 [P] [US3] Opret `frontend/app/(guest)/profile.tsx`. Profilen har skift af standard-HUB, "Jeg arbejder hos en lejer" med et felt til arbejdsmail, "Send link" og "Fjern". Status vises som "Ekstern", "Intern (bekræftet via arbejdsmail)", "Intern (bekræftet af admin)" eller "Angivet intern – afventer bekræftelse" (FR-002, FR-005, FR-005a, FR-025)
+- [X] T076 [P] [US3] Opret `frontend/app/(guest)/verify-email.tsx`. Siden læser `token` fra adressen og kalder `POST /api/me/work-email/verify`. Den viser "Intern (bekræftet)" eller en dansk besked ved 410 ("Linket er udløbet eller brugt – send et nyt") og 409 ("Arbejdsmailen er allerede i brug") (FR-005a, US3 scenarie 5 og 6)
 
 **Checkpoint**: US1–US3 virker hver for sig, og T069–T071 består.
 
@@ -511,7 +511,7 @@ betalinger er uændrede. Gæst og personale får 403, og uden token gives 401 (q
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T077 [P] [US4] Skriv integrationstesten `backend/tests/integration/admin-masterdata.test.js`:
+- [X] T077 [P] [US4] Skriv integrationstesten `backend/tests/integration/admin-masterdata.test.js`:
   - Admin kan oprette, ændre og deaktivere HUB'er, salgssteder, produkter og lejere med domæner.
   - `POST /api/admin/prices` lukker den gældende pris (`valid_to = now()`) og indsætter den nye i én transaktion. Næste køb bruger den nye pris, og tidligere `payments.amount_ore` er uændrede.
   - Overlappende perioder afvises.
@@ -519,7 +519,7 @@ betalinger er uændrede. Gæst og personale får 403, og uden token gives 401 (q
   - Gæst og personale → 403. Uden token → 401.
 
   (FR-008, FR-026, US4 scenarie 1, 3 og 4, C11)
-- [ ] T078 [P] [US4] Skriv integrationstesten `backend/tests/integration/admin-guest-type.test.js`:
+- [X] T078 [P] [US4] Skriv integrationstesten `backend/tests/integration/admin-guest-type.test.js`:
   - `GET /api/admin/users?unconfirmedInternal=true` viser gæster, der har angivet intern uden bekræftelse.
   - `PUT /api/admin/users/{id}/guest-type` med intern → næste køb koster 3095 og `guest_type_confirmed_by = 'admin'`. Med ekstern → 6190.
   - En gæst → 403.
@@ -528,15 +528,15 @@ betalinger er uændrede. Gæst og personale får 403, og uden token gives 401 (q
 
 ### Implementation for User Story 4
 
-- [ ] T079 [P] [US4] Opret `backend/src/modules/locations/admin.routes.js` med `GET`/`POST /api/admin/hubs`, `PATCH /api/admin/hubs/{id}`, `GET`/`POST /api/admin/sales-points` og `PATCH /api/admin/sales-points/{id}` (inkl. `pos_name` og `active`) bag `requireRole('admin')` (FR-026)
-- [ ] T080 [P] [US4] Opret `backend/src/modules/catalog/admin.routes.js` med `GET`/`POST /api/admin/products`, `PATCH /api/admin/products/{id}`, `GET /api/admin/prices?productId=` og `POST /api/admin/prices`, der lukker den gældende pris og opretter den nye i én transaktion (FR-008, FR-026)
-- [ ] T081 [P] [US4] Opret `backend/src/modules/users/admin.routes.js`:
+- [X] T079 [P] [US4] Opret `backend/src/modules/locations/admin.routes.js` med `GET`/`POST /api/admin/hubs`, `PATCH /api/admin/hubs/{id}`, `GET`/`POST /api/admin/sales-points` og `PATCH /api/admin/sales-points/{id}` (inkl. `pos_name` og `active`) bag `requireRole('admin')` (FR-026)
+- [X] T080 [P] [US4] Opret `backend/src/modules/catalog/admin.routes.js` med `GET`/`POST /api/admin/products`, `PATCH /api/admin/products/{id}`, `GET /api/admin/prices?productId=` og `POST /api/admin/prices`, der lukker den gældende pris og opretter den nye i én transaktion (FR-008, FR-026)
+- [X] T081 [P] [US4] Opret `backend/src/modules/users/admin.routes.js`:
   - `GET`/`POST /api/admin/tenants` og `PATCH /api/admin/tenants/{id}` (domæner gemmes med små bogstaver og uden `@`).
   - `GET /api/admin/users?unconfirmedInternal=`.
   - `PUT /api/admin/users/{id}/guest-type`, der sætter eller fjerner intern med `admin`.
 
   (FR-026, FR-027)
-- [ ] T082 [US4] Opret `frontend/app/(admin)/` med siderne `hubs.tsx`, `sales-points.tsx`, `products.tsx` (med priser og prishistorik), `tenants.tsx` og `guest-types.tsx` (listen over gæster, der har angivet intern) uden rapporter eller dashboards (FR-026, FR-027, FR-028, FR-025)
+- [X] T082 [US4] Opret `frontend/app/(admin)/` med siderne `hubs.tsx`, `sales-points.tsx`, `products.tsx` (med priser og prishistorik), `tenants.tsx` og `guest-types.tsx` (listen over gæster, der har angivet intern) uden rapporter eller dashboards (FR-026, FR-027, FR-028, FR-025) Fase 2 tilføjede takeaway til produktsiden (type og filter).
 
 **Checkpoint**: Admin kan vedligeholde stamdata, og T077–T078 består.
 
@@ -554,14 +554,14 @@ visning a–d.
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T083 [P] [US5] Opret `backend/tests/fixtures/build-fixtures.js`, der laver små, anonymiserede `.xlsx`-filer med de tre ark (*PLU rapport Total*, *PLU rapport Total (2)* og *Time rapport*), og gem dem i `backend/tests/fixtures/`:
+- [X] T083 [P] [US5] Opret `backend/tests/fixtures/build-fixtures.js`, der laver små, anonymiserede `.xlsx`-filer med de tre ark (*PLU rapport Total*, *PLU rapport Total (2)* og *Time rapport*), og gem dem i `backend/tests/fixtures/`:
   - en gyldig fil (`HUB2 Kantinen 2026-09-01 - 2026-09-30.xlsx` med kendte summer for PLU 378, 381 og en ukendt PLU)
   - en fil med et manglende ark
   - en fil med et ukendt salgssted i filnavnet
   - en fil med en ugyldig værdi
 
   (FR-031a, C11)
-- [ ] T084 [P] [US5] Skriv integrationstesten `backend/tests/integration/import.test.js`:
+- [X] T084 [P] [US5] Skriv integrationstesten `backend/tests/integration/import.test.js`:
   - Den gyldige fil giver de forventede summer i `historical_monthly_sales`, `historical_daily_sales` og `historical_quarter_activity` og en ukendt PLU som `other` i `pos_items`.
   - Samme fil igen → "Allerede importeret" og 0 nye rækker.
   - Samme salgssted og måned med et andet indhold → afvist.
@@ -570,7 +570,7 @@ visning a–d.
   - Findes de rigtige filer i `/data/kassedata`, afstemmes september til 25.458 frokoster og 81.367.550 øre. Ellers springes testen over med en besked.
 
   (FR-031, FR-031a, SC-008, C5, C11)
-- [ ] T085 [P] [US5] Skriv integrationstesten `backend/tests/integration/reporting.test.js`:
+- [X] T085 [P] [US5] Skriv integrationstesten `backend/tests/integration/reporting.test.js`:
   - `v_sales` har én række pr. bekræftet frokostbetaling (`purpose = 'lunch'`) med `source = 'App'`, `is_test = 'Ja'`, `payment_channel` ("Nets testmiljø" eller "Simuleret"), HUB, salgssted, gæstetype, metode, beløb og `occurred_at_local`. Historiske rækker har `source = 'Historisk import'`, `is_test = 'Nej'`, `payment_method = 'Ukendt'` og `payment_channel = 'Ukendt'`.
   - `v_app_payments` har alle statusser.
   - `v_daily_sales` har frokoster pr. HUB, salgssted og dag for begge kilder.
@@ -581,7 +581,7 @@ visning a–d.
 
 ### Implementation for User Story 5
 
-- [ ] T086 [US5] Opret migrationen `backend/migrations/004_import.js` med tabellerne fra data-model-fase1.md:
+- [X] T086 [US5] Opret migrationen `backend/migrations/004_import.js` med tabellerne fra data-model-fase1.md:
   - `pos_items` (`plu_code` text PK, `sales_type` `lunch`/`other`, `guest_type` NULL `internal`/`external`)
   - `import_runs` (`file_sha256` UNIQUE og `UNIQUE (sales_point_id, period_month)`, hvor `period_month` er den 1. i måneden)
   - `historical_monthly_sales` (`UNIQUE (import_run_id, plu_code)`, `CHECK (source = 'historical_import')`)
@@ -589,32 +589,36 @@ visning a–d.
   - `historical_quarter_activity` (`quarter_start_local time`, `UNIQUE (import_run_id, quarter_start_local)`)
 
   Udvid `backend/seed/index.js` med PLU 378 = `lunch`/`internal` og 381 = `lunch`/`external` (FR-031, FR-031a, C5, C9)
-- [ ] T087 [P] [US5] Opret `backend/src/adapters/pos/PosImportAdapter.js` (interfacet `parse(fileBuffer, fileName)` → `PosImportBatch`) og `backend/src/adapters/pos/XlsxExportAdapter.js` (exceljs):
+- [X] T087 [P] [US5] Opret `backend/src/adapters/pos/PosImportAdapter.js` (interfacet `parse(fileBuffer, fileName)` → `PosImportBatch`) og `backend/src/adapters/pos/XlsxExportAdapter.js` (exceljs):
   - Adapteren læser de tre ark. Salgssted og måned læses af filnavnet `<pos_name> YYYY-MM-01 - YYYY-MM-DD.xlsx`.
   - Beløb inkl. moms omregnes til heltal i øre.
   - Kvarterer læses som dansk klokkeslæt.
   - Et manglende ark eller en ugyldig værdi giver en fejl med en dansk årsag.
 
   (FR-031a, C8, R9)
-- [ ] T088 [US5] Opret `backend/src/modules/import/import.service.js` og `backend/scripts/import.js` (`npm run import -- <fil|mappe>`):
+- [X] T088 [US5] Opret `backend/src/modules/import/import.service.js` og `backend/scripts/import.js` (`npm run import -- <fil|mappe>`):
   - Hver fil importeres i én transaktion: SHA-256-tjek, opslag af `sales_points.pos_name`, ukendte PLU'er som `other` i `pos_items` og indsættelse i de tre faktatabeller.
   - Hver fil giver én linje: "Importeret", "Allerede importeret" eller "Afvist: <årsag>".
   - Importen skriver aldrig i appens tabeller.
 
   (FR-031, FR-031a, C5, C6)
-- [ ] T089 [US5] Opret migrationen `backend/migrations/005_reporting.js`:
+- [X] T089 [US5] Opret migrationen `backend/migrations/005_reporting.js`:
   - Skemaet `reporting` med `v_sales`, `v_app_payments`, `v_daily_sales`, `v_quarter_activity` og `v_sales_points` som i data-model-fase1.md. Appdelen af `v_sales` og `v_daily_sales` filtrerer på `purpose = 'lunch'`, så senere formål ikke tælles som frokost (plan2.md K3). Kolonnenavnene er engelske, og værdierne er danske visningsnavne. Manglende værdier vises som "Ukendt".
   - `GRANT USAGE ON SCHEMA reporting` og `GRANT SELECT ON ALL TABLES IN SCHEMA reporting TO tableau_reader`, oprettet kun hvis rollen findes, så testdatabasen også virker.
 
   (FR-029, FR-032, FR-033, FR-034, C5, C6, R10)
-- [ ] T090 [P] [US5] Opret `backend/scripts/export-tableau.js` (`npm run export:tableau`), der skriver hvert view i `reporting` som UTF-8-CSV til `/app/exports/` (mountet som `./exports/`) (FR-032, R10)
+- [X] T090 [P] [US5] Opret `backend/scripts/export-tableau.js` (`npm run export:tableau`), der skriver hvert view i `reporting` som UTF-8-CSV til `/app/exports/` (mountet som `./exports/`) (FR-032, R10)
 - [ ] T091 [US5] Importér kassesystemets ti filer fra `data/kassedata/`, afstem september (25.458 frokoster og 81.367.550 øre), og notér resultatet og eventuelle afvigelser pr. salgssted i `docs/test/import-afstemning.md` (SC-008, C6)
+
+  Status 2026-12-10: Kassefilerne ligger ikke i `data/kassedata/`. Importen og afstemningstesten er klar (`backend/tests/integration/import.test.js` springer afstemningen over, indtil filerne findes). Kolonnerne findes ud fra overskrifterne; tjek arkenes overskrifter mod R9, når filerne er lagt i mappen.
 - [ ] T092 [US5] Byg `tableau/madkastellet.twb` mod `tableau_reader`:
   - Visning a–d for HUB1–3, filtre på `source`, `is_test` og `payment_channel`, og en tekst om, at HUB1 omfatter Kantinen, Kayīs og Madboderne.
   - Gem skærmbilleder i `docs/tableau/`.
   - Beskriv i `docs/tableau/README.md`, hvordan Tableau forbinder (og CSV-reserven), og hvordan `v_daily_sales` kan sammenholdes med en optælling af udleverede frokoster ved en pilot.
 
   (FR-033, FR-034, SC-009, SC-011, C6)
+
+  Status 2026-12-10: `docs/tableau/README.md` (forbindelse, CSV-reserve, views, HUB1-note og pilot) er skrevet. `tableau/madkastellet.twb` og skærmbillederne mangler og laves i Tableau Desktop efter T091.
 
 **Checkpoint**: Alle fem user stories virker hver for sig.
 

@@ -1,4 +1,5 @@
 // Starter API'et og afstemningsjobbet og lukker pænt ned ved SIGTERM (C10).
+import { SmtpMailSender } from './adapters/mail/SmtpMailSender.js';
 import { FakeNetsGateway } from './adapters/payment-gateway/FakeNetsGateway.js';
 import { NetsGateway } from './adapters/payment-gateway/NetsGateway.js';
 import { SimulatedWalletGateway } from './adapters/payment-gateway/SimulatedWalletGateway.js';
@@ -30,7 +31,8 @@ if (config.CARD_GATEWAY === 'fake') {
   gateways.fake = new FakeNetsGateway({ defaultScenario: 'charged' });
 }
 
-const { app, services } = createApp({ config, db, logger, gateways });
+const mail = new SmtpMailSender({ config });
+const { app, services } = createApp({ config, db, logger, gateways, mail });
 
 const job = createReconcileJob({
   db,
@@ -39,7 +41,11 @@ const job = createReconcileJob({
   config,
   logger,
 });
-if (config.NODE_ENV !== 'test') job.start();
+if (config.NODE_ENV !== 'test') {
+  job.start();
+  // Fase 2: "Ikke afhentet"-jobbet for takeaway.
+  for (const takeawayJob of services.takeawayJobs) takeawayJob.start();
+}
 
 const server = app.listen(config.PORT, () => {
   logger.info({ port: config.PORT, env: config.NODE_ENV }, "API'et kører");
@@ -51,6 +57,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   logger.info({ signal }, 'Lukker ned …');
   job.stop();
+  for (const takeawayJob of services.takeawayJobs) takeawayJob.stop();
   server.close(async () => {
     await db.close().catch(() => {});
     process.exit(0);

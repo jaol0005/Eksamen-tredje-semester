@@ -2,15 +2,10 @@
 // og opsamlet log (C11, R12).
 import { createApp } from '../../src/app.js';
 import { FakeNetsGateway } from '../../src/adapters/payment-gateway/FakeNetsGateway.js';
+import { InMemoryMailSender } from '../../src/adapters/mail/InMemoryMailSender.js';
 import { createClock } from '../../src/lib/clock.js';
 import { createLogCapture } from './log-capture.js';
 import { createTestDb, testConfig } from './test-db.js';
-
-/** Mail-adapter i hukommelsen: send() gemmer mailen i `sent`. */
-export function createMemoryMail() {
-  const sent = [];
-  return { sent, send: async (mail) => void sent.push(mail) };
-}
 
 /**
  * @param {{
@@ -25,7 +20,7 @@ export function createTestApp(options = {}) {
   const logs = createLogCapture();
   const fake = new FakeNetsGateway();
   const clock = createClock(options.now);
-  const mail = createMemoryMail();
+  const mail = new InMemoryMailSender();
   const { app, services } = createApp({
     config,
     db,

@@ -2050,6 +2050,1021 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/takeaway/pickup-options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Salgssteder, dage og tidspunkter, der kan vælges til afhentning (FR-005, FR-006, FR-008 trin 2)
+     * @description Kun salgssteder med takeaway slået til. HUB'er uden et takeaway-salgssted er ikke med.
+     *     Serveren laver tidspunkterne ud fra afhentningsopsætningen, fristen og horisonten i dansk
+     *     tid (research R5). preselected er det første ledige tidspunkt på standard-HUB'ens første
+     *     takeaway-salgssted, eller i den HUB, hubId angiver.
+     */
+    get: {
+      parameters: {
+        query?: {
+          hubId?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PickupOptions'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/menu': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Takeaway-retter for et salgssted og en dag med pris for gæstens bekræftede gæstetype (FR-003, FR-007, FR-009, FR-008 trin 1)
+     * @description Uden parametre bruges det forvalgte salgssted og den forvalgte dag fra pickup-options.
+     *     Deaktiverede retter er ikke med. Udsolgte retter er med som available = false
+     *     (unavailableReason = sold_out).
+     */
+    get: {
+      parameters: {
+        query?: {
+          salesPointId?: string;
+          pickupDate?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayMenu'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Opret en takeaway-bestilling og start betalingen (FR-004–FR-010, FR-013, FR-014, FR-008 trin 3)
+     * @description I én databasetransaktion validerer serveren salgssted, tidspunkt og retter, slår prisen op
+     *     for den bekræftede gæstetype og opretter betalingen (pending) og bestillingen med linjer.
+     *     Beløb, stykpriser og gæstetype låses (FR-010). Derefter startes betalingen hos gatewayen
+     *     (research R2).
+     *
+     *     Idempotens: samme Idempotency-Key fra samme bruger returnerer den samme bestilling (200).
+     *     Har gæsten en anden afventende takeaway-betaling, svares 409 PAYMENT_PENDING med
+     *     pendingOrderId (research R3).
+     *
+     *     price, amountOre, unitPriceOre, guestType og andre ukendte felter giver 400 (FR-010).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header: {
+          /** @description Et uuid, som klienten laver, når gæsten trykker "Betal". Genbruges ved genforsøg. */
+          'Idempotency-Key': components['parameters']['IdempotencyKey'];
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TakeawayOrderCreate'];
+        };
+      };
+      responses: {
+        /** @description Samme Idempotency-Key er brugt før; den eksisterende bestilling returneres */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayOrderStarted'];
+          };
+        };
+        /** @description Oprettet */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayOrderStarted'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+        /** @description PAYMENT_PENDING (en anden takeaway-betaling afventer; pendingOrderId er sat) */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description SLOT_UNAVAILABLE (tidspunktet kan ikke vælges) eller ITEM_UNAVAILABLE (en ret er deaktiveret, udsolgt eller udleveres ikke på salgsstedet; retterne står i details) */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        502: components['responses']['BadGateway'];
+        503: components['responses']['ServiceUnavailable'];
+        504: components['responses']['GatewayTimeout'];
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/orders/mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Egne bestillinger, kommende først og derefter tidligere (FR-017) */
+    get: {
+      parameters: {
+        query?: {
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayOrder'][];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/orders/{orderId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    /**
+     * Status og ordrebekræftelse for en bestilling (FR-016, FR-017; pollet efter betalingen og målt af k6, FR-035)
+     * @description Ordrenummer, retter, afhentning og "Testbetaling" vises kun som ordrebekræftelse, når
+     *     canShowConfirmation er true (betalingen er bekræftet). Er betalingen pending efter
+     *     tilbagevenden, kan kaldet udløse en verificering i baggrunden.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayOrder'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/orders/{orderId}/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Bed backenden verificere betalingen hos gatewayen (C2, FR-011, FR-013)
+     * @description Klienten kan ikke melde betalingen gennemført. Kaldet udløser kun PaymentService.verify() og er
+     *     idempotent: gentagne og samtidige kald giver præcis én bekræftelse og højst én betalt
+     *     bestilling. Svarer gatewayen ikke inden for timeouten, er status stadig awaiting_payment (200).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Status efter verificering */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayOrder'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+        503: components['responses']['ServiceUnavailable'];
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/orders/{orderId}/checkout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    /**
+     * Data til betalingssiden (trin 4), også når siden genindlæses (FR-002, 001 FR-017a)
+     * @description Kun mens betalingen afventer. Indeholder aldrig kortdata. Checkout.purchaseId er bestillingens id (K2).
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Checkout'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+        /** @description Betalingen er allerede afgjort (ALREADY_SETTLED) */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/takeaway/orders/{orderId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annullér en afventende betaling (FR-015; ikke en betalt bestilling)
+     * @description Annullerer hos gatewayen, og bestillingen bliver failed. Viser gatewayen, at beløbet allerede er
+     *     trukket, bliver betalingen bekræftet i stedet, og bestillingen bliver paid. En betalt bestilling
+     *     kan ikke annulleres i appen (spec, Uden for omfanget).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Status efter annulleringen */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TakeawayOrder'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+        /** @description Betalingen er allerede afgjort (ALREADY_SETTLED) */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        503: components['responses']['ServiceUnavailable'];
+        504: components['responses']['GatewayTimeout'];
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/staff/takeaway/overview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Betalte bestillinger og produktionsliste for en HUB og en dag (FR-019–FR-021, FR-024)
+     * @description Kun bestillinger med en bekræftet betaling (fulfilment_status er sat). Afventende, afviste,
+     *     annullerede og udløbne vises ikke (FR-012). Bestillingerne er grupperet og sorteret efter
+     *     afhentningstidspunkt. Appen henter oversigten igen hvert refreshSeconds sekund (10), så en
+     *     ny bestilling vises inden for 30 sekunder (SC-003). Svaret har Cache-Control: no-store.
+     *     Kun rollen staff (research R8).
+     */
+    get: {
+      parameters: {
+        query: {
+          hubId: string;
+          /** @description Dansk dato; i dag, hvis den mangler */
+          date?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StaffOverview'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/staff/takeaway/orders/{orderId}/ready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Markér en betalt bestilling som klar til afhentning (FR-022)
+     * @description paid → ready. En bestilling, der allerede er klar, ændres ikke (200).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Bestillingen efter markeringen */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StaffOrder'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        /** @description Findes ikke eller er ikke betalt (NOT_FOUND) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description INVALID_STATUS_CHANGE (udleveret eller ikke afhentet) */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/staff/takeaway/orders/{orderId}/collect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Markér en betalt eller klar bestilling som udleveret (FR-018, FR-022, FR-023)
+     * @description paid eller ready → collected, kun på afhentningsdagen til og med 23.59.59 dansk tid. Højst én
+     *     udlevering, også ved samtidige tryk: den anden får 409 ALREADY_COLLECTED ("Allerede udleveret").
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Bestillingen efter udleveringen */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StaffOrder'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        /** @description Findes ikke eller er ikke betalt (NOT_FOUND) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description ALREADY_COLLECTED eller PICKUP_DAY_OVER (afhentningsdagen er slut; bestillingen er ikke afhentet) */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/staff/takeaway/orders/{orderId}/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: components['parameters']['OrderId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Fortryd personalets seneste markering samme dag (FR-022)
+     * @description Vender den seneste aktive markering fra personalet om (Klar eller Udleveret). Bestillingen får
+     *     sin tidligere status, og en fortrudt udlevering fjerner udleveringstidspunktet. Kun på
+     *     afhentningsdagen. Systemets markeringer (Betalt, Ikke afhentet) kan ikke fortrydes.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          orderId: components['parameters']['OrderId'];
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Bestillingen efter fortrydelsen */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StaffOrder'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        /** @description Findes ikke eller er ikke betalt (NOT_FOUND) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOTHING_TO_UNDO eller PICKUP_DAY_OVER */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/staff/takeaway/sales-points/{salesPointId}/sold-out/{productId}': {
+    parameters: {
+      query?: {
+        /** @description Dansk dato; i dag, hvis den mangler */
+        date?: string;
+      };
+      header?: never;
+      path: {
+        salesPointId: components['parameters']['SalesPointId'];
+        productId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Markér en ret som udsolgt for en dag på et salgssted (FR-024)
+     * @description Idempotent. Gælder kun nye bestillinger; betalte bestillinger er uændrede.
+     */
+    put: {
+      parameters: {
+        query?: {
+          /** @description Dansk dato; i dag, hvis den mangler */
+          date?: string;
+        };
+        header?: never;
+        path: {
+          salesPointId: components['parameters']['SalesPointId'];
+          productId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Markeret som udsolgt */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        /** @description Salgsstedet udleverer ikke retten (NOT_FOUND) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    post?: never;
+    /**
+     * Fjern markeringen som udsolgt (FR-024)
+     * @description Idempotent.
+     */
+    delete: {
+      parameters: {
+        query?: {
+          /** @description Dansk dato; i dag, hvis den mangler */
+          date?: string;
+        };
+        header?: never;
+        path: {
+          salesPointId: components['parameters']['SalesPointId'];
+          productId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Markeringen er fjernet */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/takeaway/sales-points': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Alle salgssteder med takeaway-opsætning og retter (FR-025, FR-026)
+     * @description Salgssteder uden opsætning er med som enabled = false og settings = null.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AdminTakeawaySalesPoint'][];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/takeaway/sales-points/{salesPointId}/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        salesPointId: components['parameters']['SalesPointId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Slå takeaway til eller fra og sæt afhentningstider, frist og horisont for et salgssted (FR-005, FR-006, FR-025, FR-026)
+     * @description Ændrer aldrig salgssted, tidspunkt, retter eller beløb på oprettede bestillinger.
+     */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          salesPointId: components['parameters']['SalesPointId'];
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TakeawaySettings'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AdminTakeawaySalesPoint'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/takeaway/sales-points/{salesPointId}/offerings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        salesPointId: components['parameters']['SalesPointId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Angiv hvilke takeaway-retter salgsstedet udleverer (FR-025)
+     * @description Erstatter listen. Kun produkter med kind = takeaway. Oprettede bestillinger ændres ikke.
+     */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          salesPointId: components['parameters']['SalesPointId'];
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            productIds: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AdminTakeawaySalesPoint'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/takeaway/sales-points/{salesPointId}/closed-dates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        salesPointId: components['parameters']['SalesPointId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Luk takeaway en bestemt dag, fx en helligdag (FR-026, spec Assumptions)
+     * @description Idempotent. Betalte bestillinger til dagen beholder deres tidspunkt og vises stadig i køkkenet.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          salesPointId: components['parameters']['SalesPointId'];
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: date */
+            date: string;
+            note?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AdminTakeawaySalesPoint'];
+          };
+        };
+        400: components['responses']['BadRequest'];
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/takeaway/sales-points/{salesPointId}/closed-dates/{date}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        salesPointId: components['parameters']['SalesPointId'];
+        date: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Åbn en lukket dag igen (FR-026) */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          salesPointId: components['parameters']['SalesPointId'];
+          date: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AdminTakeawaySalesPoint'];
+          };
+        };
+        401: components['responses']['Unauthorized'];
+        403: components['responses']['Forbidden'];
+        404: components['responses']['NotFound'];
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2072,7 +3087,13 @@ export interface components {
         | 'GATEWAY_ERROR'
         | 'GATEWAY_TIMEOUT'
         | 'SERVICE_UNAVAILABLE'
-        | 'INTERNAL_ERROR';
+        | 'INTERNAL_ERROR'
+        | 'SLOT_UNAVAILABLE'
+        | 'ITEM_UNAVAILABLE'
+        | 'ALREADY_COLLECTED'
+        | 'PICKUP_DAY_OVER'
+        | 'INVALID_STATUS_CHANGE'
+        | 'NOTHING_TO_UNDO';
       /** @example Betalingen blev afvist. Prøv igen, eller vælg en anden betalingsmetode. */
       message: string;
       details?: {
@@ -2084,6 +3105,11 @@ export interface components {
        * @description Kun ved PAYMENT_PENDING
        */
       pendingPurchaseId?: string;
+      /**
+       * Format: uuid
+       * @description Kun ved PAYMENT_PENDING fra takeaway (fase 2)
+       */
+      pendingOrderId?: string;
       /** @description Samme id som i loggen */
       requestId: string;
     };
@@ -2092,10 +3118,10 @@ export interface components {
     /** @enum {string} */
     Role: 'guest' | 'staff' | 'admin';
     /**
-     * @description Fase 2 tilføjer takeaway
+     * @description takeaway fra fase 2
      * @enum {string}
      */
-    ProductKind: 'lunch';
+    ProductKind: 'lunch' | 'takeaway';
     /** @enum {string} */
     PaymentMethod: 'card' | 'mobilepay' | 'apple_pay';
     /** @enum {string} */
@@ -2332,7 +3358,7 @@ export interface components {
       hub: string;
       salesPoint: string;
       /** @enum {string} */
-      purpose: 'lunch';
+      purpose: 'lunch' | 'takeaway';
       guestType: components['schemas']['GuestType'];
       method: components['schemas']['PaymentMethod'];
       channel: components['schemas']['PaymentChannel'];
@@ -2431,6 +3457,284 @@ export interface components {
        */
       salesPoint?: string;
     };
+    /**
+     * @description Udledt af betalingens status og fulfilment_status (research R6)
+     * @enum {string}
+     */
+    TakeawayOrderStatus:
+      'awaiting_payment' | 'paid' | 'ready' | 'collected' | 'not_collected' | 'failed';
+    /** @enum {string} */
+    StaffOrderStatus: 'paid' | 'ready' | 'collected' | 'not_collected';
+    PickupSlot: {
+      /**
+       * Format: date-time
+       * @description UTC; sendes uændret i TakeawayOrderCreate
+       */
+      pickupAt: string;
+      /**
+       * @description Dansk klokkeslæt
+       * @example 16:00
+       */
+      timeLocal: string;
+    };
+    PickupDay: {
+      /** Format: date */
+      date: string;
+      /** @example Fredag */
+      weekday: string;
+      /**
+       * Format: date-time
+       * @description Bestillingsfristen i UTC (kl. 14.00 dansk tid i testdata)
+       */
+      cutoffAt: string;
+      /** @description Kun tidspunkter, der stadig kan vælges */
+      slots: components['schemas']['PickupSlot'][];
+    };
+    PickupSalesPoint: {
+      salesPoint: components['schemas']['SalesPoint'];
+      days: components['schemas']['PickupDay'][];
+    };
+    PickupOptions: {
+      /** @description Kun HUB'er med mindst ét takeaway-salgssted; standard-HUB'en først */
+      hubs: {
+        hub: components['schemas']['Hub'];
+        salesPoints: components['schemas']['PickupSalesPoint'][];
+      }[];
+      /** @description Det første ledige tidspunkt (FR-008 trin 2). null, hvis intet kan vælges */
+      preselected: {
+        /** Format: uuid */
+        salesPointId: string;
+        /** Format: date */
+        pickupDate: string;
+        /** Format: date-time */
+        pickupAt: string;
+      } | null;
+    };
+    TakeawayMenuItem: {
+      /** Format: uuid */
+      productId: string;
+      /** @example Dagens varme ret HUB2 */
+      name: string;
+      description?: string;
+      /**
+       * @description Pris for gæstens bekræftede gæstetype
+       * @example 4000
+       */
+      priceOre: number;
+      available: boolean;
+      /** @enum {string|null} */
+      unavailableReason?: 'sold_out' | null;
+    };
+    TakeawayMenu: {
+      salesPoint: components['schemas']['SalesPoint'];
+      /** Format: date */
+      pickupDate: string;
+      guestType: components['schemas']['GuestType'];
+      items: components['schemas']['TakeawayMenuItem'][];
+      paymentMethods: components['schemas']['PaymentMethodOption'][];
+      /**
+       * @description Højst 20 stk. pr. bestilling
+       * @constant
+       */
+      maxQuantity: 20;
+    };
+    TakeawayOrderCreate: {
+      /** Format: uuid */
+      salesPointId: string;
+      /**
+       * Format: date-time
+       * @description Et pickupAt fra PickupSlot
+       */
+      pickupAt: string;
+      method: components['schemas']['PaymentMethod'];
+      lines: {
+        /** Format: uuid */
+        productId: string;
+        quantity: number;
+      }[];
+    };
+    TakeawayOrderStarted: {
+      /** Format: uuid */
+      orderId: string;
+      /** Format: uuid */
+      paymentId: string;
+      amountOre: number;
+      method: components['schemas']['PaymentMethod'];
+      channel: components['schemas']['PaymentChannel'];
+      checkout: components['schemas']['Checkout'];
+    };
+    TakeawayOrderLine: {
+      /** Format: uuid */
+      productId: string;
+      productName: string;
+      quantity: number;
+      unitPriceOre: number;
+      amountOre: number;
+    };
+    TakeawayOrder: {
+      /** Format: uuid */
+      orderId: string;
+      /** Format: uuid */
+      paymentId: string;
+      /**
+       * @description Sat, når betalingen er bekræftet
+       * @example T-042
+       */
+      orderNumber?: string | null;
+      /** @example HUB2 */
+      hub: string;
+      /** @example Kantinen */
+      salesPoint: string;
+      /** Format: date-time */
+      pickupAt: string;
+      /** Format: date */
+      pickupDate: string;
+      /** @example 16:00 */
+      pickupTimeLocal: string;
+      lines: components['schemas']['TakeawayOrderLine'][];
+      amountOre: number;
+      guestType: components['schemas']['GuestType'];
+      method: components['schemas']['PaymentMethod'];
+      channel: components['schemas']['PaymentChannel'];
+      /** @example Simuleret */
+      channelLabel?: string | null;
+      paymentStatus?: components['schemas']['PaymentStatus'];
+      status: components['schemas']['TakeawayOrderStatus'];
+      /** @example Klar til afhentning */
+      statusLabel: string;
+      /** @description Dansk forklaring og næste skridt ved Ikke gennemført */
+      message?: string | null;
+      /** @constant */
+      isTest: true;
+      /** @constant */
+      label: 'Testbetaling';
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      confirmedAt?: string | null;
+      /** Format: date-time */
+      collectedAt?: string | null;
+      /** @description true, når betalingen er bekræftet */
+      canShowConfirmation: boolean;
+    };
+    StaffOrder: {
+      /** Format: uuid */
+      orderId: string;
+      /** @example T-042 */
+      orderNumber: string;
+      /** @description Kun navnet; ingen mail eller gæstetype (research R8) */
+      guestName: string;
+      salesPoint: string;
+      /** Format: date-time */
+      pickupAt: string;
+      /** @example 15:30 */
+      pickupTimeLocal: string;
+      lines: {
+        productName: string;
+        quantity: number;
+      }[];
+      status: components['schemas']['StaffOrderStatus'];
+      /** @example Betalt */
+      statusLabel: string;
+      /** Format: date-time */
+      readyAt?: string | null;
+      /** Format: date-time */
+      collectedAt?: string | null;
+      /** @description true, når der er en markering fra personalet, der kan fortrydes i dag */
+      canUndo: boolean;
+    };
+    ProductionCount: {
+      /** Format: uuid */
+      productId: string;
+      productName: string;
+      quantity: number;
+    };
+    StaffOverview: {
+      hub: components['schemas']['Hub'];
+      /** Format: date */
+      date: string;
+      /** Format: date-time */
+      generatedAt: string;
+      /** @constant */
+      refreshSeconds: 10;
+      /** @description Sorteret efter afhentningstidspunkt (FR-019) */
+      slots: {
+        /** Format: date-time */
+        pickupAt: string;
+        /** @example 15:00 */
+        timeLocal: string;
+        orders: components['schemas']['StaffOrder'][];
+      }[];
+      /** @description Produktionsliste (FR-020). Summen af de betalte bestillinger */
+      production: {
+        total: components['schemas']['ProductionCount'][];
+        bySlot: {
+          /** Format: date-time */
+          pickupAt: string;
+          timeLocal: string;
+          items: components['schemas']['ProductionCount'][];
+        }[];
+      };
+      /** @description Retter, der er markeret udsolgt i HUB'en den dag (FR-024) */
+      soldOut: {
+        /** Format: uuid */
+        salesPointId: string;
+        /** Format: uuid */
+        productId: string;
+        productName: string;
+      }[];
+    };
+    TakeawaySettings: {
+      /** @description Takeaway slået til for salgsstedet (FR-025) */
+      enabled: boolean;
+      /**
+       * @description ISO-ugedage; 1 = mandag
+       * @example [
+       *       1,
+       *       2,
+       *       3,
+       *       4,
+       *       5
+       *     ]
+       */
+      weekdays: number[];
+      /**
+       * @description Dansk klokkeslæt
+       * @example 15:00
+       */
+      windowStart: string;
+      /**
+       * @description Dansk klokkeslæt; efter windowStart
+       * @example 17:00
+       */
+      windowEnd: string;
+      /**
+       * @default 15
+       * @enum {integer}
+       */
+      slotMinutes: 5 | 10 | 15 | 20 | 30 | 60;
+      /**
+       * @description Frist samme dag; senest windowStart
+       * @example 14:00
+       */
+      orderCutoff: string;
+      /**
+       * @description Åbne dage frem, i dag medregnet
+       * @default 5
+       */
+      horizonDays: number;
+    };
+    AdminTakeawaySalesPoint: {
+      salesPoint: components['schemas']['SalesPoint'];
+      enabled: boolean;
+      settings: components['schemas']['TakeawaySettings'] | null;
+      offeringProductIds: string[];
+      closedDates: {
+        /** Format: date */
+        date: string;
+        note?: string | null;
+      }[];
+    };
   };
   responses: {
     /** @description Ugyldigt input (VALIDATION_ERROR) */
@@ -2514,6 +3818,8 @@ export interface components {
     /** @description Kortlivet token fra SimulatedCheckout.approvalUrl (kun den ene simulerede betaling) */
     LinkToken: string;
     SimulatedPaymentId: string;
+    OrderId: string;
+    SalesPointId: string;
   };
   requestBodies: never;
   headers: never;

@@ -2,7 +2,7 @@
 // bekræftede gæstetype og tidspunktet.
 import { ConflictError, NotFoundError } from '../../http/errors.js';
 
-export const PRODUCT_KINDS = ['lunch'];
+export const PRODUCT_KINDS = ['lunch', 'takeaway'];
 
 /**
  * @param {{ db: ReturnType<typeof import('../../db/index.js').createDb>, clock: { now(): Date } }} deps

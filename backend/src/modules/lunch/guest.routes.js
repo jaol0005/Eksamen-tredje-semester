@@ -83,6 +83,16 @@ export function createLunchRoutes({ lunch, auth }) {
     },
   );
 
+  // Betalingsskærmen: kun bekræftet i dag (409 NOT_CONFIRMED / 410 RECEIPT_EXPIRED; FR-018, FR-021).
+  router.get(
+    '/lunch/purchases/:purchaseId/receipt',
+    guest,
+    validate({ params: purchaseParams }),
+    async (req, res) => {
+      res.json(await lunch.getReceipt(req.user, req.validated.params.purchaseId));
+    },
+  );
+
   router.get(
     '/lunch/purchases/:purchaseId/checkout',
     guest,
