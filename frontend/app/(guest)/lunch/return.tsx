@@ -7,9 +7,9 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { cancelPurchase, getPurchase, verifyPurchase } from '../../../src/api/lunch';
 import type { Purchase } from '../../../src/api/lunch';
 import { ErrorMessage } from '../../../src/components/ErrorMessage';
-import { StatusBanner } from '../../../src/components/StatusBanner';
+import { PaymentStatusScreen } from '../../../src/components/PaymentStatusScreen';
 import { TestEnvironmentBanner } from '../../../src/components/TestEnvironmentBanner';
-import { Button, Screen, colors } from '../../../src/components/ui';
+import { Button, Screen } from '../../../src/components/ui';
 import { formatKr } from '../../../src/lib/format';
 import { lastSalesPoint } from '../../../src/lib/last-sales-point';
 
@@ -97,109 +97,102 @@ export default function LunchReturn() {
     if (openReceipt) router.replace(`/receipt/${purchaseId}`);
   }, [openReceipt, purchaseId, router]);
 
-  return (
-    <View style={{ flex: 1 }}>
-      <TestEnvironmentBanner
-        banners={
-          purchase
-            ? [
-                'TESTMILJØ – ingen rigtige penge',
-                purchase.channel === 'simulated' ? 'Simuleret' : 'Nets testmiljø',
-              ]
-            : null
-        }
-      />
-      <Screen title="Betaling">
-        {!purchase && !error ? (
-          <View style={styles.waiting}>
-            <ActivityIndicator size="large" />
-            <Text style={styles.waitingText}>Betalingen afventer bekræftelse …</Text>
-          </View>
-        ) : null}
-        <ErrorMessage error={error} />
+  const details = purchase
+    ? `${purchase.productName} – ${purchase.salesPoint} · ${formatKr(purchase.amountOre)}`
+    : null;
+  const banners = purchase
+    ? [
+        'TESTMILJØ – ingen rigtige penge',
+        purchase.channel === 'simulated' ? 'Simuleret' : 'Nets testmiljø',
+      ]
+    : null;
 
-        {purchase ? (
-          <Text style={styles.summary}>
-            {purchase.productName} – {purchase.salesPoint} · {formatKr(purchase.amountOre)}
-          </Text>
-        ) : null}
-
-        {status === 'pending' ? (
-          <>
-            <StatusBanner
-              status="pending"
-              label={purchase?.statusLabel}
-              message={
-                timedOut
-                  ? 'Vi har ikke fået svar fra betalingen endnu. Tjek igen, eller annullér betalingen.'
-                  : 'Betalingen afventer bekræftelse. Vent et øjeblik.'
-              }
-            />
-            {!timedOut ? <ActivityIndicator style={{ marginVertical: 12 }} /> : null}
-            {timedOut ? (
-              <>
-                <Button title="Tjek igen" onPress={checkAgain} disabled={busy} />
+  // Afventer eller ikke registreret: gul med 😐 (feedback 2026-12-10).
+  if (!status || status === 'pending') {
+    return (
+      <View style={{ flex: 1 }}>
+        <TestEnvironmentBanner banners={banners} />
+        <PaymentStatusScreen
+          mood="pending"
+          title={
+            timedOut ? 'Betalingen er ikke registreret endnu' : 'Betalingen afventer bekræftelse'
+          }
+          details={details}
+          busy={!timedOut && !error}
+          message={
+            timedOut
+              ? 'Vi har ikke fået svar fra betalingen endnu. Tjek igen, eller annullér betalingen.'
+              : 'Vent et øjeblik – vi tjekker betalingen.'
+          }
+        >
+          <ErrorMessage error={error} />
+          {timedOut || error ? (
+            <>
+              <Button title="Tjek igen" onPress={checkAgain} disabled={busy} />
+              {purchase ? (
                 <Button
                   title="Annullér betalingen"
                   variant="secondary"
                   onPress={cancel}
                   busy={busy}
                 />
-              </>
-            ) : null}
-          </>
-        ) : null}
+              ) : null}
+            </>
+          ) : null}
+        </PaymentStatusScreen>
+      </View>
+    );
+  }
 
-        {status === 'confirmed' && purchase ? (
-          // Vises kort, mens appen skifter til betalingsskærmen (og hvis skiftet ikke sker).
-          <View style={styles.paid}>
-            <Text style={styles.paidTitle}>Betalt – Testbetaling</Text>
-            <Text style={styles.paidText}>
-              {purchase.hub} · {purchase.salesPoint}
-            </Text>
-            {purchase.channel === 'simulated' ? (
-              <Text style={styles.paidText}>Simuleret</Text>
-            ) : null}
-            {purchase.canShowReceipt ? (
-              <View style={{ marginTop: 12, alignSelf: 'stretch' }}>
-                <Button
-                  title="Vis betalingsskærm"
-                  variant="secondary"
-                  onPress={() => router.replace(`/receipt/${purchase.purchaseId}`)}
-                />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-
-        {status === 'declined' || status === 'cancelled' || status === 'expired' ? (
-          <>
-            <StatusBanner
-              status={status}
-              label={purchase?.statusLabel}
-              message={purchase?.message}
-            />
-            <Button title="Prøv igen" onPress={() => router.replace(retryPath())} />
-            <Button
-              title="Vælg en anden metode"
-              variant="secondary"
-              onPress={() => router.replace(retryPath())}
-            />
-          </>
-        ) : null}
-
-        <View style={{ marginTop: 16 }}>
+  // Afvist, annulleret eller udløbet: rød med 😠 (udløbet: gul).
+  if (status === 'declined' || status === 'cancelled' || status === 'expired') {
+    return (
+      <View style={{ flex: 1 }}>
+        <TestEnvironmentBanner banners={banners} />
+        <PaymentStatusScreen
+          mood={status === 'expired' ? 'expired' : 'declined'}
+          title={
+            status === 'declined'
+              ? 'Betalingen blev afvist'
+              : status === 'cancelled'
+                ? 'Betalingen blev annulleret'
+                : 'Betalingen udløb'
+          }
+          details={details}
+          message={purchase?.message}
+        >
+          <Button title="Prøv igen" onPress={() => router.replace(retryPath())} />
+          <Button
+            title="Vælg en anden metode"
+            variant="secondary"
+            onPress={() => router.replace(retryPath())}
+          />
           <Button title="Til forsiden" variant="secondary" onPress={() => router.replace('/')} />
+        </PaymentStatusScreen>
+      </View>
+    );
+  }
+
+  // Bekræftet: betalingsskærmen åbnes automatisk; indtil da vises en kort besked.
+  return (
+    <View style={{ flex: 1 }}>
+      <TestEnvironmentBanner banners={banners} />
+      <Screen title="Betaling">
+        <View style={styles.paid}>
+          <Text style={styles.paidTitle}>Betalt – Testbetaling</Text>
+          {details ? <Text style={styles.paidText}>{details}</Text> : null}
+          {purchase?.canShowReceipt ? (
+            <ActivityIndicator color="#FFFFFF" style={{ marginTop: 12 }} />
+          ) : null}
         </View>
+        <Button title="Mine køb" variant="secondary" onPress={() => router.replace('/purchases')} />
+        <Button title="Til forsiden" variant="secondary" onPress={() => router.replace('/')} />
       </Screen>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  waiting: { alignItems: 'center', marginVertical: 24 },
-  waitingText: { fontSize: 18, color: colors.text, marginTop: 12 },
-  summary: { fontSize: 17, color: colors.text, marginBottom: 8 },
   paid: {
     backgroundColor: '#1E7B3C',
     borderRadius: 16,

@@ -57,7 +57,23 @@ export default function Profile() {
         </Text>
       </View>
 
+      <Text style={styles.section}>Historik</Text>
+      <Button
+        title="Mine køb (frokost)"
+        variant="secondary"
+        onPress={() => router.push('/purchases')}
+      />
+      <Button
+        title="Mine takeaway-bestillinger"
+        variant="secondary"
+        onPress={() => router.push('/takeaway/orders')}
+      />
+
       <Text style={styles.section}>Standard-HUB</Text>
+      <Text style={styles.muted}>
+        Forsiden viser altid din standard-HUB først. Spiser du et andet sted, vælger du HUB&apos;en på
+        forsiden.
+      </Text>
       {!user.defaultHubId ? (
         <Text style={styles.warning}>Vælg den HUB, hvor du normalt spiser frokost.</Text>
       ) : null}

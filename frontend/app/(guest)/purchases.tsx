@@ -18,6 +18,21 @@ const STATUS_COLOR: Record<Purchase['status'], string> = {
   expired: '#5F6B7A',
 };
 
+const METHOD_LABEL: Record<Purchase['method'], string> = {
+  card: 'Kort',
+  mobilepay: 'MobilePay',
+  apple_pay: 'Apple Pay',
+};
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue}>{value}</Text>
+    </View>
+  );
+}
+
 export default function MyPurchases() {
   const router = useRouter();
   const [purchases, setPurchases] = useState<Purchase[] | null>(null);
@@ -51,9 +66,19 @@ export default function MyPurchases() {
               </Text>
               <Text style={styles.amount}>{formatKr(p.amountOre)}</Text>
             </View>
-            <Text style={styles.meta}>
-              {p.hub} · {formatDanishDateTime(p.confirmedAt ?? p.createdAt)}
-            </Text>
+            <View style={styles.facts}>
+              <Fact label="Ret" value={p.productName} />
+              <Fact label="Sted" value={`${p.hub} · ${p.salesPoint}`} />
+              <Fact label="Tidspunkt" value={formatDanishDateTime(p.confirmedAt ?? p.createdAt)} />
+              <Fact
+                label="Betalt med"
+                value={`${METHOD_LABEL[p.method]}${p.channel === 'simulated' ? ' (simuleret)' : ''}`}
+              />
+              <Fact
+                label="Pris"
+                value={p.guestType === 'internal' ? 'Intern pris' : 'Ekstern pris'}
+              />
+            </View>
             <View style={styles.tags}>
               <Text style={[styles.tag, { backgroundColor: STATUS_COLOR[p.status] }]}>
                 {p.statusLabel}
@@ -81,6 +106,16 @@ export default function MyPurchases() {
       </View>
 
       <View style={{ marginTop: 16 }}>
+        <Button
+          title="Mine takeaway-bestillinger"
+          variant="secondary"
+          onPress={() => router.push('/takeaway/orders')}
+        />
+        <Button
+          title="Til profilen"
+          variant="secondary"
+          onPress={() => router.replace('/profile')}
+        />
         <Button title="Til forsiden" variant="secondary" onPress={() => router.replace('/')} />
       </View>
     </Screen>
@@ -100,6 +135,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   title: { fontSize: 18, fontWeight: '700', color: colors.text, flexShrink: 1 },
   amount: { fontSize: 18, fontWeight: '700', color: colors.primary, marginLeft: 12 },
+  facts: { marginTop: 8, gap: 2 },
+  fact: { flexDirection: 'row', gap: 8 },
+  factLabel: { width: 90, fontSize: 15, color: colors.muted },
+  factValue: { flex: 1, fontSize: 15, color: colors.text, fontWeight: '600' },
   meta: { fontSize: 15, color: colors.muted, marginTop: 4 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginBottom: 4 },
   tag: {

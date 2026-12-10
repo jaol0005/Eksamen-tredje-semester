@@ -18,7 +18,8 @@ import { formatKr, newUuid } from '../../../src/lib/format';
 import { rememberSalesPoint } from '../../../src/lib/last-sales-point';
 
 export default function ChooseMethod() {
-  const { salesPointId } = useLocalSearchParams<{ salesPointId: string }>();
+  // hubId: den HUB, gæsten har valgt på forsiden (standard-HUB'en, hvis den mangler).
+  const { salesPointId, hubId } = useLocalSearchParams<{ salesPointId: string; hubId?: string }>();
   const router = useRouter();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('card');
@@ -28,8 +29,8 @@ export default function ChooseMethod() {
   const keyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    getMenu().then(setMenu).catch(setError);
-  }, []);
+    getMenu(hubId).then(setMenu).catch(setError);
+  }, [hubId]);
 
   const entry = menu?.salesPoints.find((s) => s.salesPoint.id === salesPointId);
   const item = entry?.items[0];

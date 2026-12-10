@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { Receipt } from '../api/lunch';
-import { danishClock, formatDanishLongDate } from '../lib/danish-time';
+import { danishClock, formatDanishLongDate, msUntilDanishMidnight } from '../lib/danish-time';
 import { DailyThemeBackground } from './DailyThemeBackground';
 import { DaySymbol } from './symbols';
 
@@ -36,6 +36,29 @@ function RippleRing({ x, y }: { x: number; y: number }) {
       pointerEvents="none"
       style={[styles.ripple, { left: x - RIPPLE_SIZE / 2, top: y - RIPPLE_SIZE / 2 }, style]}
     />
+  );
+}
+
+/** Godkendt-farven (feedback 2026-12-10): grøn med glade smileys. Dagens farve og symbol vises i
+ * cirklen i midten, så skærmen stadig skifter fra dag til dag (FR-019). */
+export const APPROVED_COLOR = '#1E7B3C';
+
+/** Nedtælling til kl. 23.59.59 dansk tid, hvor betalingen holder op med at gælde (FR-021). */
+function Countdown() {
+  const [ms, setMs] = useState(() => msUntilDanishMidnight());
+  useEffect(() => {
+    const id = setInterval(() => setMs(msUntilDanishMidnight()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    <Text style={styles.countdown} accessibilityLabel={`Gyldig i ${h} timer og ${m} minutter mere`}>
+      Gyldig i dag · {h} t {pad(m)} min {pad(sec)} s tilbage
+    </Text>
   );
 }
 
@@ -76,7 +99,7 @@ export function PaymentScreen({ receipt, onClose }: { receipt: Receipt; onClose:
       style={styles.screen}
       accessibilityLabel={`Betalingsskærm. ${receipt.label}. ${receipt.weekday ?? ''} ${formatDanishLongDate(receipt.serviceDate)}. ${receipt.productName}, ${receipt.salesPoint}, ${receipt.hub}.`}
     >
-      <DailyThemeBackground color={theme.color} symbol={theme.symbol} />
+      <DailyThemeBackground color={APPROVED_COLOR} symbol={theme.symbol} emoji="😊" />
 
       <View style={styles.content} pointerEvents="box-none">
         <View style={styles.top}>
@@ -100,7 +123,9 @@ export function PaymentScreen({ receipt, onClose }: { receipt: Receipt; onClose:
         <View style={styles.middle} pointerEvents="none">
           <Text style={styles.weekday}>{receipt.weekday}</Text>
           <Text style={styles.date}>{formatDanishLongDate(receipt.serviceDate)}</Text>
-          <DaySymbol name={theme.symbol} size={170} style={styles.symbol} />
+          <View style={[styles.symbolCircle, { backgroundColor: theme.color }]}>
+            <DaySymbol name={theme.symbol} size={130} />
+          </View>
           <Text style={styles.place}>
             {receipt.productName} – {receipt.salesPoint}
           </Text>
@@ -108,7 +133,9 @@ export function PaymentScreen({ receipt, onClose }: { receipt: Receipt; onClose:
         </View>
 
         <View style={styles.bottom} pointerEvents="none">
+          <Text style={styles.approved}>😊 Betaling godkendt</Text>
           <Clock />
+          <Countdown />
           <Text style={styles.hint}>Rør ved skærmen – den reagerer</Text>
         </View>
       </View>
@@ -167,7 +194,18 @@ const styles = StyleSheet.create({
   middle: { alignItems: 'center' },
   weekday: { color: '#FFFFFF', fontSize: 56, fontWeight: '800', ...shadow },
   date: { color: '#FFFFFF', fontSize: 30, fontWeight: '700', marginTop: 2, ...shadow },
-  symbol: { marginVertical: 22 },
+  symbolCircle: {
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    borderWidth: 6,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 22,
+  },
+  approved: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', marginBottom: 2, ...shadow },
+  countdown: { color: '#FFFFFF', fontSize: 17, fontWeight: '700', marginTop: 2, ...shadow },
   place: {
     color: '#FFFFFF',
     fontSize: 30,

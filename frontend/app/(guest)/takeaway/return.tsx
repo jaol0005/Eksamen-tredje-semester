@@ -4,7 +4,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   cancelTakeawayOrder,
   getTakeawayOrder,
@@ -12,8 +11,9 @@ import {
 } from '../../../src/api/takeaway';
 import type { TakeawayOrder } from '../../../src/api/takeaway';
 import { ErrorMessage } from '../../../src/components/ErrorMessage';
-import { StatusBanner } from '../../../src/components/StatusBanner';
-import { Button, Screen, colors } from '../../../src/components/ui';
+import { PaymentStatusScreen } from '../../../src/components/PaymentStatusScreen';
+import { Button } from '../../../src/components/ui';
+import { formatKr } from '../../../src/lib/format';
 
 const POLL_MS = 2_000;
 const MAX_WAIT_MS = 30_000;
@@ -68,60 +68,56 @@ export default function TakeawayReturn() {
     if (paid) router.replace(`/takeaway/orders/${orderId}` as Href);
   }, [paid, orderId, router]);
 
+  const details = order
+    ? `Takeaway · ${order.hub} ${order.salesPoint} · ${formatKr(order.amountOre)}`
+    : null;
+
+  // Afvist, annulleret eller udløbet: rød med 😠 (feedback 2026-12-10).
+  if (order?.status === 'failed') {
+    return (
+      <PaymentStatusScreen
+        mood={order.paymentStatus === 'expired' ? 'expired' : 'declined'}
+        title={order.statusLabel}
+        details={details}
+        message={order.message}
+      >
+        <Button title="Prøv igen" onPress={() => router.replace('/takeaway')} />
+        <Button title="Til forsiden" variant="secondary" onPress={() => router.replace('/')} />
+      </PaymentStatusScreen>
+    );
+  }
+
+  // Afventer eller ikke registreret: gul med 😐. Betalt: ordrebekræftelsen åbnes automatisk.
   return (
-    <Screen title="Betaling">
-      {!order && !error ? (
-        <View style={styles.waiting}>
-          <ActivityIndicator size="large" />
-          <Text style={styles.text}>Betalingen afventer bekræftelse …</Text>
-        </View>
-      ) : null}
+    <PaymentStatusScreen
+      mood="pending"
+      title={timedOut ? 'Betalingen er ikke registreret endnu' : 'Betalingen afventer bekræftelse'}
+      details={details}
+      busy={!timedOut && !error}
+      message={
+        timedOut
+          ? 'Vi har ikke fået svar endnu. Tjek igen, eller annullér betalingen.'
+          : 'Vent et øjeblik – vi tjekker betalingen.'
+      }
+    >
       <ErrorMessage error={error} />
-      {order?.status === 'awaiting_payment' ? (
+      {timedOut ? (
         <>
-          <StatusBanner
-            status="pending"
-            label="Betalingen afventer bekræftelse"
-            message={
-              timedOut
-                ? 'Vi har ikke fået svar endnu. Tjek igen, eller annullér betalingen.'
-                : order.message
-            }
+          <Button
+            title="Tjek igen"
+            onPress={() => {
+              setTimedOut(false);
+              setRound((r) => r + 1);
+            }}
           />
-          {timedOut ? (
-            <>
-              <Button
-                title="Tjek igen"
-                onPress={() => {
-                  setTimedOut(false);
-                  setRound((r) => r + 1);
-                }}
-              />
-              <Button
-                title="Annullér betalingen"
-                variant="secondary"
-                onPress={async () =>
-                  setOrder(await cancelTakeawayOrder(orderId).catch(() => order))
-                }
-              />
-            </>
-          ) : (
-            <ActivityIndicator style={{ marginVertical: 12 }} />
-          )}
-        </>
-      ) : null}
-      {order?.status === 'failed' ? (
-        <>
-          <StatusBanner status="declined" label={order.statusLabel} message={order.message} />
-          <Button title="Prøv igen" onPress={() => router.replace('/takeaway')} />
+          <Button
+            title="Annullér betalingen"
+            variant="secondary"
+            onPress={async () => setOrder(await cancelTakeawayOrder(orderId).catch(() => order))}
+          />
         </>
       ) : null}
       <Button title="Til forsiden" variant="secondary" onPress={() => router.replace('/')} />
-    </Screen>
+    </PaymentStatusScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  waiting: { alignItems: 'center', marginVertical: 24, gap: 12 },
-  text: { fontSize: 18, color: colors.text },
-});
