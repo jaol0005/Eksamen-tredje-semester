@@ -26,17 +26,17 @@ describe('takeaway-adgang', () => {
   });
 
   it('en anden gæsts bestilling giver 404, både ved læsning og verify', async () => {
-    const { order } = await placeOrder(ctx, USERS.external);
-    expect((await ctx.as(USERS.internal).get(`/api/takeaway/orders/${order.id}`)).status).toBe(404);
-    expect((await ctx.as(USERS.internal).post(`/api/takeaway/orders/${order.id}/verify`)).status).toBe(404);
-    expect((await ctx.as(USERS.external).get(`/api/takeaway/orders/${order.id}`)).status).toBe(200);
+    const { order } = await placeOrder(ctx, USERS.mette);
+    expect((await ctx.as(USERS.ivan).get(`/api/takeaway/orders/${order.id}`)).status).toBe(404);
+    expect((await ctx.as(USERS.ivan).post(`/api/takeaway/orders/${order.id}/verify`)).status).toBe(404);
+    expect((await ctx.as(USERS.mette).get(`/api/takeaway/orders/${order.id}`)).status).toBe(200);
   });
 
   it('mine bestillinger viser kun egne, nyeste først', async () => {
-    await placeOrder(ctx, USERS.external);
-    await placeOrder(ctx, USERS.internal);
-    await placeOrder(ctx, USERS.external, { outcome: 'declined' });
-    const res = await ctx.as(USERS.external).get('/api/takeaway/orders/mine');
+    await placeOrder(ctx, USERS.mette);
+    await placeOrder(ctx, USERS.ivan);
+    await placeOrder(ctx, USERS.mette, { outcome: 'declined' });
+    const res = await ctx.as(USERS.mette).get('/api/takeaway/orders/mine');
     expect(res.body.map((o) => o.status)).toEqual(['failed', 'paid']);
   });
 });

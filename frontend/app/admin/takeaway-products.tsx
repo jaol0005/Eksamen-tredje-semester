@@ -44,13 +44,13 @@ export default function AdminTakeawayProducts() {
       {(!products.data || !outlets.data) && !error ? <Loading /> : null}
       {outlets.data
         ? takeaway.map((p) => {
-            const ext = p.prices.find((x) => x.guestType === 'external' && x.validTo === null);
+            const price = p.prices.find((x) => x.guestType === 'internal' && x.validTo === null);
             return (
               <Card key={p.id}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <H2>{p.name}</H2>
                   <Row>
-                    {ext ? <P muted>{formatKr(ext.amountOre)} (ekstern)</P> : <Badge label="Mangler pris" tone="warning" />}
+                    {price ? <P muted>{formatKr(price.amountOre)}</P> : <Badge label="Mangler pris" tone="warning" />}
                     {!p.active ? <Badge label="Inaktiv" tone="neutral" /> : null}
                   </Row>
                 </Row>

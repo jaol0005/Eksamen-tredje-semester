@@ -8,6 +8,7 @@ import { NavBar } from '../../src/components/NavBar';
 const ITEMS = [
   { href: '/', label: 'Forside' },
   { href: '/lunch', label: 'Frokost' },
+  { href: '/menu', label: 'Ugens menu' },
   { href: '/takeaway', label: 'Takeaway' },
   { href: '/purchases', label: 'Mine køb' },
   { href: '/profile', label: 'Profil' },

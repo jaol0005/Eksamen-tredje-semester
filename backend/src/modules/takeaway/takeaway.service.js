@@ -13,6 +13,8 @@ import { danishDate } from '../../lib/time.js';
 import { dailyTheme } from '../../lib/daily-theme.js';
 
 // Statusser, hvor bestillingen er betalt; kun de kan vise dagens visuelle udtryk fra fase 1 (C3).
+const EMPLOYEE_PRICE = 'internal'; // prices.guest_type for medarbejderprisen
+
 const THEMED_STATUSES = ['paid', 'ready', 'handed_out'];
 
 /**
@@ -131,14 +133,13 @@ export function createTakeawayService({ paymentService }) {
 
   async function getMenu(userId, outletId) {
     await getSettings(outletId);
-    const user = await getUser(userId);
     const { rows } = await query(
       `SELECT p.id, p.name, p.description, pr.amount_ore
        FROM products p
        JOIN product_outlets po ON po.product_id = p.id AND po.outlet_id = $1
        JOIN prices pr ON pr.product_id = p.id AND pr.guest_type = $2 AND pr.valid_from <= $3 AND (pr.valid_to IS NULL OR pr.valid_to > $3)
        WHERE p.kind = 'takeaway' AND p.active ORDER BY p.name`,
-      [outletId, user.confirmed_guest_type, new Date()],
+      [outletId, EMPLOYEE_PRICE, new Date()],
     );
     return rows.map((r) => ({ productId: r.id, name: r.name, description: r.description, priceOre: r.amount_ore }));
   }
@@ -169,8 +170,7 @@ export function createTakeawayService({ paymentService }) {
           ? errors.conflict(check.code, check.message)
           : Object.assign(errors.badRequest(check.message), { code: check.code });
       }
-      const user = await getUser(userId, client);
-      const guestType = user.confirmed_guest_type; // aldrig fra klienten (C7)
+      const guestType = EMPLOYEE_PRICE; // alle med login er medarbejdere (feedback 11/12); aldrig fra klienten (C7)
 
       const priced = [];
       for (const line of lines) {

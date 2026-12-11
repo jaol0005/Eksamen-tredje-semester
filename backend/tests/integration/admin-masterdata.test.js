@@ -20,7 +20,7 @@ describe('adgang', () => {
     ['get', '/api/admin/users'],
   ])('%s %s: 401 uden token, 403 for gæst og personale', async (method, url) => {
     expect((await ctx.api()[method](url)).status).toBe(401);
-    expect((await ctx.as(USERS.external)[method](url)).status).toBe(403);
+    expect((await ctx.as(USERS.mette)[method](url)).status).toBe(403);
     expect((await ctx.as(USERS.staff1)[method](url)).status).toBe(403);
   });
 });
@@ -48,7 +48,7 @@ describe("HUB'er og salgssteder", () => {
     const outletId = ctx.data.outletIds['HUB1/Kayīs'];
     await admin().patch(`/api/admin/outlets/${outletId}`).send({ active: false });
     const res = await ctx
-      .as(USERS.external)
+      .as(USERS.mette)
       .post('/api/lunch/purchases')
       .send({ outletId, productId: ctx.data.lunchProductId, method: 'card' });
     expect(res.status).toBe(409);
@@ -67,22 +67,22 @@ describe('produkter og priser', () => {
   });
 
   it('ny pris afslutter den gamle og ændrer ikke betalte køb', async () => {
-    const { started } = await buyLunch(ctx, USERS.external);
+    const { started } = await buyLunch(ctx, USERS.mette);
     const res = await admin()
       .post('/api/admin/prices')
-      .send({ productId: ctx.data.lunchProductId, guestType: 'external', amountOre: 6500 });
+      .send({ productId: ctx.data.lunchProductId, guestType: 'internal', amountOre: 3295 });
     expect(res.status).toBe(201);
     const prices = await query(
-      `SELECT amount_ore, valid_to FROM prices WHERE product_id = $1 AND guest_type = 'external' ORDER BY valid_from`,
+      `SELECT amount_ore, valid_to FROM prices WHERE product_id = $1 AND guest_type = 'internal' ORDER BY valid_from`,
       [ctx.data.lunchProductId],
     );
     expect(prices.rows).toHaveLength(2);
     expect(prices.rows[0].valid_to).not.toBeNull();
-    expect(prices.rows[1]).toMatchObject({ amount_ore: 6500, valid_to: null });
+    expect(prices.rows[1]).toMatchObject({ amount_ore: 3295, valid_to: null });
     const paid = await query(`SELECT p.amount_ore FROM lunch_purchases l JOIN payments p ON p.id = l.payment_id WHERE l.id = $1`, [
       started.purchaseId,
     ]);
-    expect(paid.rows[0].amount_ore).toBe(6190);
+    expect(paid.rows[0].amount_ore).toBe(3095);
   });
 
   it('beløb skal være et helt antal øre over 0 (400)', async () => {
@@ -93,7 +93,7 @@ describe('produkter og priser', () => {
   });
 });
 
-describe('lejere og gæstetyper', () => {
+describe('lejere', () => {
   it('opret lejer med domæner og ret domænerne', async () => {
     const l = await admin()
       .post('/api/admin/lessees')
@@ -103,15 +103,5 @@ describe('lejere og gæstetyper', () => {
       .patch(`/api/admin/lessees/${l.body.id}`)
       .send({ domains: ['nytfirma.dk', 'nytfirma.com'] });
     expect(upd.body.domains.sort()).toEqual(['nytfirma.com', 'nytfirma.dk']);
-  });
-
-  it('listen over gæster, der har angivet intern, og admin bekræfter og fjerner intern', async () => {
-    const pending = await admin().get('/api/admin/users?pendingGuestType=true');
-    expect(pending.body.map((u) => u.email)).toEqual([USERS.declared]);
-    const id = ctx.data.userIds[USERS.declared];
-    const ok = await admin().post(`/api/admin/users/${id}/guest-type`).send({ confirmedGuestType: 'internal' });
-    expect(ok.body).toMatchObject({ confirmedGuestType: 'internal', guestTypeConfirmedBy: 'admin' });
-    const back = await admin().post(`/api/admin/users/${id}/guest-type`).send({ confirmedGuestType: 'external' });
-    expect(back.body.confirmedGuestType).toBe('external');
   });
 });

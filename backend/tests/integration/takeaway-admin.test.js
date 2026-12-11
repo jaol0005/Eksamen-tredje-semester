@@ -25,7 +25,7 @@ const SETTINGS = {
 describe('adgang', () => {
   it('gæst og personale får 403 på takeaway-administration', async () => {
     const outletId = ctx.data.outletIds['HUB2/Kantinen'];
-    for (const email of [USERS.external, USERS.staff2]) {
+    for (const email of [USERS.mette, USERS.staff2]) {
       expect((await ctx.as(email).get('/api/admin/takeaway-settings')).status).toBe(403);
       expect((await ctx.as(email).put(`/api/admin/outlets/${outletId}/takeaway-settings`).send(SETTINGS)).status).toBe(403);
       expect((await ctx.as(email).put(`/api/admin/products/${ctx.data.lunchProductId}/outlets`).send({ outletIds: [] })).status).toBe(403);
@@ -43,25 +43,25 @@ describe('retter og salgssteder', () => {
       .put(`/api/admin/products/${p.body.id}/outlets`)
       .send({ outletIds: [outletId] });
     expect(put.status).toBe(200);
-    const menu = await ctx.as(USERS.external).get(`/api/takeaway/menu?outletId=${outletId}`);
-    expect(menu.body.find((m) => m.productId === p.body.id)).toMatchObject({ name: 'Suppe', priceOre: 3500 });
+    const menu = await ctx.as(USERS.mette).get(`/api/takeaway/menu?outletId=${outletId}`);
+    expect(menu.body.find((m) => m.productId === p.body.id)).toMatchObject({ name: 'Suppe', priceOre: 3000 });
   });
 
   it('en deaktiveret ret i kurven giver 409', async () => {
     const id = ctx.data.takeawayProductIds.Sprout;
     await admin().patch(`/api/admin/products/${id}`).send({ active: false });
-    const res = await ctx.as(USERS.external).post('/api/takeaway/orders').send(orderBody(ctx));
+    const res = await ctx.as(USERS.mette).post('/api/takeaway/orders').send(orderBody(ctx));
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('PRODUCT_UNAVAILABLE');
   });
 
   it('en prisændring ændrer ikke betalte bestillingslinjer', async () => {
-    const { order } = await placeOrder(ctx, USERS.external);
+    const { order } = await placeOrder(ctx, USERS.mette);
     const id = ctx.data.takeawayProductIds['Dagens varme ret'];
     await admin().post('/api/admin/prices').send({ productId: id, guestType: 'external', amountOre: 5500 });
     const { rows } = await query(`SELECT unit_price_ore FROM takeaway_order_lines WHERE order_id = $1 AND product_id = $2`, [order.id, id]);
     expect(rows[0].unit_price_ore).toBe(4000);
-    const after = await ctx.as(USERS.external).get(`/api/takeaway/orders/${order.id}`);
+    const after = await ctx.as(USERS.mette).get(`/api/takeaway/orders/${order.id}`);
     expect(after.body.totalOre).toBe(8000);
   });
 });
@@ -73,7 +73,7 @@ describe('takeaway-tider', () => {
     expect(put.status).toBe(200);
     const list = await admin().get('/api/admin/takeaway-settings');
     expect(list.body.find((o) => o.outletId === outletId).settings).toEqual(SETTINGS);
-    const slots = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outletId}&date=2026-12-14`);
+    const slots = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outletId}&date=2026-12-14`);
     expect(slots.body.slots).toEqual([
       '2026-12-14T15:00:00.000Z',
       '2026-12-14T15:30:00.000Z',

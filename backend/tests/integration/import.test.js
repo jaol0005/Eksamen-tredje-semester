@@ -95,7 +95,7 @@ describe('import af kassedata', () => {
     await query(
       `INSERT INTO payments (user_id, outlet_id, purpose, guest_type, method, amount_ore, gateway, status, confirmed_at)
        VALUES ($1, $2, 'lunch', 'external', 'card', 6190, 'fake', 'confirmed', now())`,
-      [ctx.data.userIds['gaest.ekstern@madkastellet.test'], ctx.data.outletIds['HUB2/Kantinen']],
+      [ctx.data.userIds['mette@klp.test'], ctx.data.outletIds['HUB2/Kantinen']],
     );
     const before = (await query(`SELECT * FROM payments`)).rows;
     await importFile(await buildExportFile());

@@ -1,5 +1,5 @@
 // Testdata ved opstart (C10): HUB1–3, de fem salgssteder, lejere med maildomæner, produkter med
-// priser og testbrugere for hver rolle og gæstetype. Kan køres flere gange uden dubletter.
+// priser, ugens menu og testbrugere for hver rolle. Kan køres flere gange uden dubletter.
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcrypt';
 import pg from 'pg';
@@ -12,14 +12,16 @@ export const HUBS = [
   { code: 'HUB3', name: 'HUB3', outlets: ['Kantinen'] },
 ];
 
-// Eksempler på lejere; de rigtige domæner vedligeholdes af admin (FR-003, FR-022).
+// Eksempler på lejere; de rigtige domæner vedligeholdes af admin. Kun mails på et aktivt
+// lejerdomæne kan oprette en profil (feedback 11/12: ingen login for eksterne gæster).
 export const LESSEES = [
   { name: 'KLP Ejendomme', domains: ['klp.test'] },
   { name: 'Ørestad Rådgivning', domains: ['oerestad-raadgivning.test'] },
 ];
 
-// Prisoversigt.xlsx: frokost intern 30,95 kr., ekstern 61,90 kr.
-export const LUNCH = { name: 'Frokost', description: 'Dagens frokostbuffet', internalOre: 3095, externalOre: 6190 };
+// Frokost: medarbejderpris 30,95 kr. (Prisoversigt.xlsx), gæstepris 60,95 kr. (Martine, 11/12).
+// prices.guest_type 'internal' = medarbejder, 'external' = gæst, som medarbejderen tager med.
+export const LUNCH = { name: 'Frokost', description: 'Dagens frokostbuffet', internalOre: 3095, externalOre: 6095 };
 
 // Takeaway-retter fra kassedataene (spec2 KD-TA); 40 kr. for alle retter og gæstetyper.
 export const TAKEAWAY_PRODUCTS = [
@@ -32,10 +34,11 @@ export const TAKEAWAY_PRODUCTS = [
 ];
 export const TAKEAWAY_PRICE_ORE = 4000;
 
+// Rollen 'guest' er en medarbejder hos en lejer, der køber i appen.
 export const TEST_USERS = [
-  { email: 'gaest.ekstern@madkastellet.test', name: 'Eva Ekstern', role: 'guest', hub: 'HUB1' },
-  { email: 'gaest.intern@klp.test', name: 'Ivan Intern', role: 'guest', hub: 'HUB2', confirmedInternal: true },
-  { email: 'gaest.angivet@madkastellet.test', name: 'Anna Angivet', role: 'guest', hub: 'HUB3', declaredInternal: true },
+  { email: 'mette@klp.test', name: 'Mette Medarbejder', role: 'guest', hub: 'HUB1' },
+  { email: 'ivan@klp.test', name: 'Ivan Iversen', role: 'guest', hub: 'HUB2' },
+  { email: 'anna@oerestad-raadgivning.test', name: 'Anna Andersen', role: 'guest', hub: 'HUB3' },
   { email: 'personale.hub1@madkastellet.test', name: 'Per Personale HUB1', role: 'staff', hub: 'HUB1', staffOutlets: ['HUB1/Kantinen'] },
   { email: 'personale.hub2@madkastellet.test', name: 'Pia Personale HUB2', role: 'staff', hub: 'HUB2', staffOutlets: ['HUB2/Kantinen'] },
   { email: 'personale.hub3@madkastellet.test', name: 'Poul Personale HUB3', role: 'staff', hub: 'HUB3', staffOutlets: ['HUB3/Kantinen'] },
@@ -144,20 +147,9 @@ export async function seed(client, { users = true, passwordRounds = 10 } = {}) {
     const hash = await bcrypt.hash(TEST_PASSWORD, passwordRounds);
     for (const u of TEST_USERS) {
       const { rows } = await client.query(
-        `INSERT INTO users (email, password_hash, name, role, default_hub_id, declared_guest_type, confirmed_guest_type,
-                            guest_type_confirmed_by, guest_type_confirmed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8::text IS NULL THEN NULL ELSE now() END)
+        `INSERT INTO users (email, password_hash, name, role, default_hub_id) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id`,
-        [
-          u.email,
-          hash,
-          u.name,
-          u.role,
-          hubIds[u.hub],
-          u.confirmedInternal || u.declaredInternal ? 'internal' : 'external',
-          u.confirmedInternal ? 'internal' : 'external',
-          u.confirmedInternal ? 'admin' : null,
-        ],
+        [u.email, hash, u.name, u.role, hubIds[u.hub]],
       );
       userIds[u.email] = rows[0].id;
       for (const key of u.staffOutlets ?? []) {

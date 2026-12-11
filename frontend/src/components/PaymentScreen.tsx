@@ -1,6 +1,7 @@
 // Betalingsskærmen, som gæsten viser ved kassen (FR-010, FR-013–FR-015, C3).
 // Fuld skærm, "Testbetaling", stor dato, HUB og salgssted, ur med sekunder og en ring, hvor man rører
 // skærmen. Læsbar på afstand: store, fede tal på dagens baggrund.
+// Efter feedback 11/12: billetten gælder hele dagen, og antal gæster står stort, så kassen kan tælle personer.
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import type { Receipt } from '../api/types';
@@ -14,6 +15,8 @@ export function PaymentScreen({ receipt, onClose }: { receipt: Receipt; onClose:
   const [rings, setRings] = useState<Ring[]>([]);
   const nextId = useRef(0);
   const [, accentFg, accent] = receipt.theme.colors;
+  const guests = receipt.guestCount ?? 0;
+  const persons = guests > 0 ? `1 + ${guests} ${guests === 1 ? 'gæst' : 'gæster'}` : '1 person';
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -47,7 +50,10 @@ export function PaymentScreen({ receipt, onClose }: { receipt: Receipt; onClose:
               {receipt.hub} · {receipt.outlet}
             </Text>
             <Text style={styles.product}>{receipt.productName}</Text>
-            <Text style={styles.small}>Betalt kl. {formatDanishTime(receipt.paidAt)}</Text>
+            <Text style={styles.persons} accessibilityLabel={`Gælder for ${persons}`}>
+              {persons}
+            </Text>
+            <Text style={styles.small}>Betalt kl. {formatDanishTime(receipt.paidAt)} · gælder hele dagen</Text>
           </View>
           <Text style={[styles.symbol, { color: accent }]}>{glyphFor(receipt.theme.symbol)}</Text>
         </View>
@@ -96,6 +102,7 @@ const styles = StyleSheet.create({
   },
   place: { color: '#fff', fontSize: 26, fontWeight: '800' },
   product: { color: '#fff', fontSize: 20, fontWeight: '600' },
+  persons: { color: '#fff', fontSize: 30, fontWeight: '900' },
   small: { color: '#fff', fontSize: 16 },
   symbol: { fontSize: 64, ...shadow },
   close: {

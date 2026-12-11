@@ -8,8 +8,8 @@ import { NavBar } from '../../src/components/NavBar';
 const ITEMS = [
   { href: '/admin/hubs', label: "HUB'er" },
   { href: '/admin/products', label: 'Produkter og priser' },
+  { href: '/admin/menu', label: 'Ugens menu' },
   { href: '/admin/lessees', label: 'Lejere' },
-  { href: '/admin/guests', label: 'Gæstetyper' },
   { href: '/admin/takeaway-products', label: 'Takeaway-retter' },
   { href: '/admin/takeaway-settings', label: 'Takeaway-tider' },
   { href: '/staff/takeaway', label: 'Køkken' },

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `001-frokostbetaling`
 **Created**: 2026-12-04
-**Updated**: 2026-12-07 (tilpasset constitution 2.0.0; rettet efter analyze af plan og tasks)
+**Updated**: 2026-12-11 (feedback fra Martine på PoC: ingen gæstetyper, gæster som tilkøb, billet hele dagen, ugens menu, ingen nedtælling). Tidligere: 2026-12-07 (tilpasset constitution 2.0.0; rettet efter analyze af plan og tasks)
 **Status**: Draft
 **Constitution**: v2.0.0 (versionsforslag, afventer gruppens godkendelse; senest vedtagne version er 1.0.0)
 **Input**: User description: "Fase 1: Gæsten opretter en profil, vælger en standard-HUB og betaler direkte for sit måltid med kort, Apple Pay eller MobilePay via Nets testmiljø. Appen har ingen saldo eller wallet. Efter den bekræftede betaling viser appen en digital betalingsskærm, som gæsten kan vise ved buffeten. Admin vedligeholder kun stamdata og bekræfter gæstetyper. Data skal kunne bruges i Tableau og sammenlignes med de historiske kassedata."
@@ -22,6 +22,7 @@ dokumenteret problem.
 | **BPMN** | BPMN as-is "Betaling i kantinen", version 2 (`bpmn/bpmn-asis-betaling.png`). Waste-trin: *Modtag betaling* (nødvendig waste), *Udskriv papirbillet*, *Kontrollér billetboks ved stikprøve*, *Henvis gæst til kassen*, *Afstem kassesalg mod optankninger manuelt* |
 | **GAP G1–G6** | Gap-analyse "Betalingskontrol i Madkastellet": G1 intet fast kontrolpunkt, G2 kokke kontrollerer manuelt, G3 intet digitalt betalingsbevis, G4 ingen data om bortfald, G5 gæsteflow i spidsen, G6 ingen samlet styring på tværs af HUB'er |
 | **KD** | Madkastellets kassedata sep–okt 2026 og `Prisoversigt.xlsx` |
+| **FB** | Feedback fra Martine (Madkastellet) på PoC'en, 11/12-2026 (se Clarifications, session 2026-12-11) |
 | **C1–C12** | Principperne i constitution v2.0.0 |
 
 Tal fra interviewet er **Madkastellets estimater** (C5).
@@ -54,8 +55,8 @@ prototypen (constitution "Afgrænsning"). Det betyder:
 
 ### User Story 1 – Gæsten betaler for sin frokost via Nets (Priority: P1)
 
-En gæst åbner appen, vælger frokost på sit salgssted og betaler med kort, Apple Pay eller
-MobilePay i Nets testmiljø. Appen viser først frokosten som betalt, når backenden har verificeret
+En medarbejder åbner appen, vælger frokost på sit salgssted, tager eventuelt eksterne gæster med
+og betaler med kort, Apple Pay eller MobilePay i Nets testmiljø. Appen viser først frokosten som betalt, når backenden har verificeret
 betalingen hos Nets. Der er ingen saldo at tanke op.
 
 **Kilder:** PF ("nemt for gæsterne at betale"), INT (ubetalt, fordi det er nemt at lade være),
@@ -90,7 +91,9 @@ og se, at der ikke vises en bekræftelse.
 ### User Story 2 – Gæsten viser sin betalingsskærm ved buffeten (Priority: P1)
 
 Efter en bekræftet betaling åbner gæsten en tydelig, interaktiv betalingsskærm på mobilen og
-viser den ved buffeten. Skærmen viser "Testbetaling", dato, salgssted og dagens visuelle udtryk.
+viser den ved buffeten. Skærmen viser "Testbetaling", dato, salgssted, antal personer (medarbejderen
+og eventuelle gæster) og dagens visuelle udtryk. Billetten gælder hele dagen og kan vises igen, fx
+hvis medarbejderen går op en gang til (FB). Der er ingen nedtælling på skærmen (FB).
 Kokkene har intet obligatorisk trin; de kan se skærmen, men skal ikke godkende noget.
 
 **Kilder:** PF ("svært at lade være", "uden ekstra personale"), INT (ingen fast kontrol,
@@ -114,7 +117,10 @@ testdato) tjekkes, at udtrykket er et andet.
 3. **Given** to forskellige dage, **When** betalingsskærmen åbnes, **Then** er det visuelle
    udtryk forskelligt.
 4. **Given** en gæst har betalt, men lukker appen, **When** gæsten åbner appen igen samme dag,
-   **Then** kan gæsten finde sin betalte frokost og åbne betalingsskærmen igen.
+   **Then** kan gæsten finde sin betalte frokost og åbne betalingsskærmen igen – også flere gange,
+   fx hvis gæsten går op igen senere på dagen (FB).
+4a. **Given** en medarbejder har betalt for sig selv og to gæster, **When** betalingsskærmen
+   åbnes, **Then** viser den "1 + 2 gæster" tydeligt, så kassen kan tælle personerne (FB).
 5. **Given** en betaling fra en tidligere dag, **When** gæsten ser sine køb, **Then** vises købet
    i historikken, men betalingsskærmen kan ikke åbnes for den.
 6. **Given** en betaling, der ikke er bekræftet, **When** gæsten forsøger at åbne
@@ -122,56 +128,63 @@ testdato) tjekkes, at udtrykket er et andet.
 
 ---
 
-### User Story 3 – Profil, standard-HUB og den rigtige pris (Priority: P2)
+### User Story 3 – Profil, standard-HUB, gæster og den rigtige pris (Priority: P2)
 
-En gæst opretter en profil, vælger sin standard-HUB og kan angive at være intern (medarbejder hos
-en lejer). Gæsten betaler den eksterne pris, indtil gæstetypen er bekræftet. Gæsten kan aldrig
-selv vælge gæstetype eller pris ved et køb.
+Kun medarbejdere hos lejerne har en profil. En medarbejder opretter en profil med sin arbejdsmail,
+vælger sin standard-HUB og betaler altid medarbejderprisen. Eksterne gæster har ikke login; en
+medarbejder inviterer dem ved at tilføje dem som tilkøb til sin egen frokost, og betaler gæsteprisen
+for hver (FB). Ingen kan selv vælge pris ved et køb.
 
 **Kilder:** PF ("køb fordelt på medarbejdere og gæster"), INT (ønske om opdeling på medarbejder
-og gæst), KD (intern frokost 30,95 kr., gæst 61,90 kr.), C5, C7.
+og gæst), KD (medarbejderfrokost 30,95 kr.), FB (ingen separate logins for interne og eksterne,
+gæster som tilkøb, gæstepris 60,95 kr.), C5, C7.
 
-**Why this priority**: Prisforskellen er et nyt sted at snyde, hvis gæstetypen ikke er bekræftet,
-og opdelingen på gæstetype er det datagrundlag, ledelsen efterspørger.
+**Why this priority**: Opdelingen på medarbejdere og gæster er det datagrundlag, ledelsen
+efterspørger. Med gæster som tilkøb bliver opdelingen registreret uden et ekstra login for gæsten,
+og der er ingen gæstetype, man kan snyde med.
 
-**Independent Test**: Opret en ny gæst, der angiver at være intern; se ekstern pris; bekræft
-gæstetypen; se intern pris; forsøg at sende en anden pris eller gæstetype fra klienten og se, at
-det ikke ændrer prisen.
+**Independent Test**: Opret en profil med en lejermail og se medarbejderprisen; forsøg med en
+privat mail og se, at det afvises; køb frokost med to gæster og se, at beløbet er 30,95 + 2 × 60,95
+kr.; forsøg at sende en pris eller gæstetype fra klienten og se, at det afvises.
 
 **Acceptance Scenarios**:
 
-1. **Given** en ny bruger, **When** brugeren opretter en profil og vælger en standard-HUB,
-   **Then** er gæsten ekstern, og standard-HUB'en er forvalgt ved næste køb.
-2. **Given** en gæst, der har angivet at være intern, men ikke er bekræftet, **When** gæsten
-   køber frokost, **Then** beregnes den eksterne pris.
-3. **Given** en gæst verificerer en mailadresse fra en lejer, eller admin bekræfter gæstetypen,
-   **When** gæsten køber frokost, **Then** beregnes den interne pris.
-4. **Given** en gæst sender en pris eller gæstetype med sit køb, **When** serveren modtager
-   købet, **Then** afvises det med 400, og prisen følger altid den bekræftede gæstetype.
-5. **Given** en gæst skifter standard-HUB, **When** gæsten køber næste gang, **Then** er den nye
-   HUB forvalgt, og gæsten kan vælge salgssted inden for HUB'en.
+1. **Given** en ny bruger med en mail på et aktivt lejerdomæne, **When** brugeren opretter en profil
+   og vælger en standard-HUB, **Then** er brugeren medarbejder, og standard-HUB'en er forvalgt ved
+   næste køb.
+2. **Given** en mail, der ikke ligger på et aktivt lejerdomæne, **When** brugeren forsøger at oprette
+   en profil, **Then** afvises det med en besked om at bruge arbejdsmailen; gæster skal ikke have en
+   profil.
+3. **Given** en medarbejder, **When** medarbejderen køber frokost uden gæster, **Then** beregnes
+   medarbejderprisen.
+4. **Given** en medarbejder vælger 1–5 gæster, **When** medarbejderen betaler, **Then** beregner
+   serveren medarbejderprisen plus gæsteprisen pr. gæst, og antallet gemmes på købet.
+5. **Given** en medarbejder sender en pris eller gæstetype med sit køb eller vælger flere end 5
+   gæster, **When** serveren modtager købet, **Then** afvises det med 400.
+6. **Given** en medarbejder skifter standard-HUB, **When** medarbejderen køber næste gang, **Then**
+   er den nye HUB forvalgt, og medarbejderen kan vælge salgssted inden for HUB'en.
 
 ---
 
-### User Story 4 – Admin vedligeholder stamdata og bekræfter gæstetyper (Priority: P3)
+### User Story 4 – Admin vedligeholder stamdata (Priority: P3)
 
-Admin vedligeholder HUB'er, salgssteder, produkter og priser og bekræfter gæstetyper. Admin har
-ingen rapporter eller dashboards i appen.
+Admin vedligeholder HUB'er, salgssteder, produkter, medarbejder- og gæstepriser, lejere med
+maildomæner og kan hente ugens menu igen. Admin har ingen rapporter eller dashboards i appen.
 
 **Kilder:** GAP G6 (ingen samlet styring på tværs af HUB'er), C7, constitution "Afgrænsning".
 
 **Why this priority**: Systemet kan køre på testdata fra opstarten (C10), men Madkastellet skal
 selv kunne ændre priser og salgssteder uden en udvikler.
 
-**Independent Test**: Log ind som admin, ret prisen på frokost for eksterne gæster, og se at det
-næste køb bruger den nye pris, mens tidligere betalinger beholder deres beløb.
+**Independent Test**: Log ind som admin, ret gæsteprisen på frokost, og se at det næste køb med
+gæster bruger den nye pris, mens tidligere betalinger beholder deres beløb.
 
 **Acceptance Scenarios**:
 
 1. **Given** en admin, **When** admin opretter eller ændrer en HUB, et salgssted, et produkt
    eller en pris, **Then** bruges ændringen ved næste køb, og tidligere betalinger er uændrede.
-2. **Given** en gæst, der har angivet at være intern, **When** admin bekræfter gæstetypen,
-   **Then** får gæsten den interne pris ved næste køb.
+2. **Given** en ny lejer, **When** admin tilføjer lejerens maildomæne, **Then** kan lejerens
+   medarbejdere oprette en profil med deres arbejdsmail.
 3. **Given** en gæst eller personale, **When** de forsøger at ændre stamdata, **Then** afvises
    forsøget med 403 (forkert rolle).
 4. **Given** en bruger uden gyldigt login, **When** brugeren kalder et beskyttet endpoint,
@@ -215,6 +228,34 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 
 ---
 
+### User Story 6 – Medarbejderen ser ugens menu (Priority: P3)
+
+Medarbejderen kan se ugens menu (mandag–fredag) og næste uges menu i appen, og dagens ret vises,
+når der købes frokost. Menuen hentes automatisk fra Madkastellets menukilde (et API) hver søndag
+for den kommende uge (FB).
+
+**Kilder:** FB ("tilføj ugens menukort, fx via et API, der henter menuen hver søndag"), C4, C8.
+
+**Why this priority**: Menuen gør appen til noget, medarbejderen åbner af sig selv, men betaling og
+betalingsskærm virker uden den.
+
+**Independent Test**: Åbn *Ugens menu* og se mandag–fredag med dagens ret fremhævet; kør
+søndagsjobbet og se, at næste uges menu er hentet; lad menukilden fejle og se en dansk besked i
+stedet for en fejl.
+
+**Acceptance Scenarios**:
+
+1. **Given** en logget ind medarbejder, **When** medarbejderen åbner *Ugens menu*, **Then** vises
+   ugens retter mandag–fredag, og dagens ret er fremhævet; næste uge kan vælges.
+2. **Given** det er søndag (dansk tid), **When** jobbet kører, **Then** hentes næste uges menu fra
+   menukilden én gang og gemmes pr. dag.
+3. **Given** menukilden svarer ikke, **When** menuen vises, **Then** står der, at menuen ikke kunne
+   hentes, og køb af frokost virker som normalt.
+4. **Given** en admin, **When** admin trykker *Hent denne og næste uge*, **Then** hentes menuen igen
+   fra menukilden.
+
+---
+
 ### Edge Cases
 
 - **Gentagen bekræftelse fra Nets**: giver præcis én gemt betalingsbekræftelse (C2).
@@ -229,11 +270,18 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   begrænsning i fase 1 (C3).
 - **Betalt frokost, der ikke bliver hentet**: betalingsskærmen kan åbnes resten af betalingsdagen
   (dansk tid); derefter bortfalder frokosten uden refusion (Clarifications 2026-12-04).
+- **Medarbejderen går op to gange samme dag**: det er tilladt; den samme billet kan vises igen
+  hele dagen (FB).
 - **Gæsten betaler til ét salgssted og spiser på et andet**: skærmen viser salgsstedet, men fase 1
   kontrollerer det ikke. En kontrol hører til den senere udvidelse.
 - **Skift mellem sommer- og vintertid (25. oktober 2026)**: kl. 11.30 dansk tid gemmes som
   09.30 UTC før og 10.30 UTC efter skiftet og vises som kl. 11.30 begge gange (C5).
-- **Gæst angiver at være intern uden bekræftelse**: ekstern pris (C7).
+- **Ekstern gæst uden medarbejder**: kan ikke oprette en profil og betaler ved kassen som i dag;
+  normalt tilføjes gæsten af den medarbejder, der har inviteret (FB).
+- **Medarbejder betaler for gæster, der ikke kommer**: frokosterne bortfalder ved dagens slutning
+  uden refusion, som for medarbejderens egen frokost.
+- **Menukilden svarer ikke eller giver et ukendt format**: menuen vises ikke, jobbet prøver igen
+  næste time, og køb virker som normalt (C10).
 - **Admin ændrer prisen midt i frokosten**: allerede betalte frokoster beholder deres beløb.
 - **Gæst uden smartphone eller med død telefon**: betaler ved den eksisterende kasse som i dag
   (Clarifications 2026-12-04).
@@ -244,25 +292,29 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 
 ### Functional Requirements
 
-#### Profil og gæstetype
+#### Profil, medarbejdere og gæster
 
-- **FR-001**: Systemet SKAL lade en gæst oprette en profil og logge ind. *Kilde: PF, C7.*
+- **FR-001**: Systemet SKAL lade en medarbejder hos en lejer oprette en profil med en mail på et
+  aktivt lejerdomæne og logge ind. Andre mails SKAL afvises med en dansk besked. *Kilde: PF, FB,
+  C7.*
 - **FR-002**: Gæsten SKAL kunne vælge og ændre en standard-HUB (HUB1, HUB2 eller HUB3), som er
   forvalgt ved køb. Gæsten SKAL kunne vælge salgssted inden for HUB'en (HUB1: Kantinen, Kayīs,
   Madboderne). *Kilde: KD (3 HUB'er, 5 salgssteder), C9.*
-- **FR-003**: En ny gæst SKAL være ekstern. Gæsten SKAL kunne angive at være intern, men SKAL
-  have den eksterne pris, indtil gæstetypen er bekræftet ved en verificeret mailadresse fra en
-  lejer eller af admin. *Kilde: INT (opdeling medarbejder/gæst), KD (prisforskel), C7.*
-- **FR-004**: Gæstetypen og prisen MÅ IKKE kunne vælges eller sendes med ved et køb; prisen SKAL
-  beregnes af serveren ud fra den bekræftede gæstetype. *Kilde: C5, C7.*
+- **FR-003**: Der SKAL ikke være separate interne og eksterne brugere eller gæstelogin. Alle med
+  login er medarbejdere og betaler medarbejderprisen. Eksterne gæster har ikke login; en medarbejder
+  SKAL kunne tilføje 0–5 gæster som tilkøb til sin frokost til gæsteprisen pr. gæst. Antal gæster og
+  gæstens stykpris SKAL gemmes på købet. *Kilde: INT (opdeling medarbejder/gæst), FB, KD, C7.*
+- **FR-004**: Prisen og gæstetypen MÅ IKKE kunne vælges eller sendes med ved et køb; serveren SKAL
+  beregne beløbet som medarbejderpris + antal gæster × gæstepris. Klienten sender kun antal gæster.
+  *Kilde: C5, C7.*
 
 #### Betaling
 
-- **FR-005**: Gæsten SKAL kunne betale for én frokost direkte med kort, Apple Pay eller MobilePay
-  via Nets testmiljø. Systemet MÅ IKKE have en saldo eller wallet. *Kilde: PF, INT, BPMN (Modtag
+- **FR-005**: Medarbejderen SKAL kunne betale for sin frokost og eventuelle gæsters frokoster i én
+  betaling direkte med kort, Apple Pay eller MobilePay via Nets testmiljø. Systemet MÅ IKKE have en saldo eller wallet. *Kilde: PF, INT, BPMN (Modtag
   betaling), C2, C7.*
 - **FR-006**: Betalingsskærmen SKAL kunne nås på **højst 3 trin** fra åbning af appen for en
-  logget ind gæst med standard-HUB: (1) vælg frokost, (2) vælg betalingsmetode og tryk "Betal",
+  logget ind gæst med standard-HUB: (1) vælg frokost (og evt. antal gæster), (2) vælg betalingsmetode og tryk "Betal",
   (3) godkend i Nets' betalingsvindue (kort, Apple Pay eller MobilePay). Betalingsskærmen vises
   derefter automatisk. Første gang kortdata skal tastes ind, tæller indtastningen hos Nets som en
   del af trin 3. *Kilde: PF ("nemt at betale"), GAP G5, C4.*
@@ -285,16 +337,17 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 #### Digital betalingsbekræftelse
 
 - **FR-013**: Efter en bekræftet betaling SKAL gæsten kunne åbne en tydelig, interaktiv
-  betalingsskærm på mobilen, der viser "Testbetaling", dato og salgssted, og som kan læses på
-  afstand. *Kilde: BPMN (Udskriv papirbillet), GAP G3, C3, C4.*
+  betalingsskærm på mobilen, der viser "Testbetaling", dato, salgssted og antal personer (fx
+  "1 + 2 gæster"), og som kan læses på afstand. Skærmen MÅ IKKE have en nedtælling; den viser
+  dagens klokkeslæt. *Kilde: BPMN (Udskriv papirbillet), GAP G3, FB, C3, C4.*
 - **FR-014**: Betalingsskærmens visuelle udtryk BØR skifte fra dag til dag, så skærmbilleder fra
   tidligere dage er lette at genkende. *Kilde: C3.*
 - **FR-015**: Betalingsskærmen SKAL reagere synligt på berøring, så den kan skelnes fra et
   stillestående skærmbillede. *Kilde: C3 ("interaktiv betalingsskærm").*
 - **FR-016**: Gæsten SKAL kunne se sine betalte frokoster og åbne betalingsskærmen igen efter at
-  have lukket appen. Betalingsskærmen kan kun åbnes på betalingsdagen (dansk tid); derefter vises
-  købet kun i historikken, og frokosten bortfalder uden refusion. *Kilde: INT (det skal være nemt
-  at betale), Clarifications 2026-12-04, C3.*
+  have lukket appen. Billetten gælder hele betalingsdagen (dansk tid) og kan vises flere gange, fx
+  hvis medarbejderen går op igen. Derefter vises købet kun i historikken, og frokosten bortfalder
+  uden refusion. *Kilde: INT (det skal være nemt at betale), FB, Clarifications 2026-12-04, C3.*
 - **FR-017**: Frokostflowet MÅ IKKE forudsætte scanning eller et særskilt godkendelsestrin for
   kokkene. Appen registrerer betalingens status, men ikke den fysiske udlevering. *Kilde: INT
   (kokketid er for dyr), GAP G2, C3.*
@@ -314,16 +367,19 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 #### Administration (kun stamdata)
 
 - **FR-021**: Admin SKAL kunne oprette, ændre og deaktivere HUB'er, salgssteder, produkter og
-  priser pr. gæstetype. En prisændring MÅ IKKE ændre beløbet på allerede gennemførte betalinger.
+  priser pr. pristype (medarbejderpris og gæstepris). En prisændring MÅ IKKE ændre beløbet på allerede gennemførte betalinger.
   *Kilde: GAP G6, KD (Prisoversigt), C7.*
-- **FR-022**: Admin SKAL kunne bekræfte eller fjerne en gæsts interne gæstetype. *Kilde: C7.*
+- **FR-022**: Admin SKAL kunne vedligeholde lejere og deres maildomæner, som afgør, hvem der kan
+  oprette en profil. *Kilde: FB, C7.*
 - **FR-023**: Appen MÅ IKKE indeholde rapporter eller dashboards; rapportering sker kun i Tableau.
   *Kilde: constitution "Afgrænsning".*
 
 #### Data, import og Tableau
 
-- **FR-024**: Systemet SKAL registrere betalinger med HUB, salgssted, gæstetype, betalingsmetode,
-  beløb, tidspunkt, kilde og Testbetaling i hver sit felt. Ukendte oplysninger i importerede data
+- **FR-024**: Systemet SKAL registrere betalinger med HUB, salgssted, betalingsmetode, beløb,
+  tidspunkt, kilde og Testbetaling i hver sit felt. I udtrækket til Tableau SKAL et frokostkøb med
+  gæster deles i medarbejderens frokost og gæsternes frokoster (antal og beløb), så køb kan
+  fordeles på medarbejdere og gæster. Ukendte oplysninger i importerede data
   registreres som "Ukendt". *Kilde: PF, INT, C5.*
 - **FR-025**: Tidspunkter SKAL gemmes i UTC og vises i dansk tid. *Kilde: KD (tidsskifte
   25/10-2026), C5.*
@@ -360,16 +416,29 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   *Kontrollér billetboks ved stikprøve* bliver frivilligt: kokkene kan se på skærmen, men skal
   ikke godkende noget. *Kilde: PF ("uden ekstra personale"), INT, BPMN, GAP G2, C3, C4.*
 
+#### Ugens menu
+
+- **FR-033**: Appen SKAL vise ugens menu (mandag–fredag) og næste uges menu, og dagens ret SKAL
+  vises, når medarbejderen køber frokost. *Kilde: FB, C4.*
+- **FR-034**: Menuen SKAL hentes fra en menukilde bag et interface (adapter), så et rigtigt menu-API
+  kan kobles på uden at ændre forretningslogikken. Et job SKAL hente næste uges menu hver søndag
+  (dansk tid) og gemme den pr. dag. Admin SKAL kunne hente menuen igen manuelt. *Kilde: FB, C8,
+  C10.*
+- **FR-035**: Hvis menukilden ikke svarer, SKAL appen vise en dansk besked, og køb af frokost SKAL
+  virke som normalt. *Kilde: C4, C10.*
+
 ### Key Entities *(include if feature involves data)*
 
-- **Bruger**: en person med login og én rolle (Gæst, Personale, Admin). En gæst har standard-HUB,
-  angivet gæstetype og bekræftet gæstetype (intern/ekstern) med bekræftelsesmåde.
-- **Lejer**: en virksomhed i HUB'erne, hvis medarbejdere er interne gæster; har de maildomæner,
-  en verificeret mail kan bekræftes ud fra.
+- **Bruger**: en person med login og én rolle (Gæst = medarbejder hos en lejer, Personale, Admin)
+  og en standard-HUB. Der er ingen gæstetype på brugeren (FB).
+- **Lejer**: en virksomhed i HUB'erne; har de maildomæner, der må oprette en profil.
 - **HUB**: HUB1, HUB2, HUB3. Har et eller flere salgssteder.
 - **Salgssted**: Kantinen, Kayīs, Madboderne (HUB1) og Kantinen (HUB2, HUB3). Selvstændig entitet.
-- **Produkt**: fx Frokost. **Pris**: beløb i øre pr. produkt og gæstetype, med gyldighedsperiode.
-- **Betaling**: én frokost betalt af én gæst; bruger, HUB, salgssted, gæstetype, betalingsmetode,
+- **Produkt**: fx Frokost. **Pris**: beløb i øre pr. produkt og pristype (medarbejderpris eller
+  gæstepris), med gyldighedsperiode.
+- **Frokostkøb**: medarbejderens frokost plus 0–5 gæster, med gæstens stykpris og betalingsdagen.
+- **Menudag**: dato, ret, beskrivelse, kilde og hentetidspunkt for én dag i ugens menu.
+- **Betaling**: ét frokostkøb betalt af én medarbejder; bruger, HUB, salgssted, pristype, betalingsmetode,
   beløb i øre, status (afventer, bekræftet eller ikke gennemført med årsagen afvist, annulleret eller udløbet), Nets' reference, tidspunkt,
   kilde = App, Testbetaling = Ja.
 - **Betalingsbekræftelse**: den verificerede bekræftelse fra Nets; højst én pr. betaling.
@@ -394,30 +463,36 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   forhold til BPMN as-is. *Kilde: INT, BPMN, GAP G2, C3.*
 - **SC-005**: Betalingsskærmen er demonstreret på en iPhone efter en godkendt testbetaling i Nets
   testmiljø med dato, salgssted, "Testbetaling" og dagens visuelle udtryk. *Kilde: C3, C11.*
-- **SC-006**: 100 % af betalinger fra appen har HUB, salgssted, gæstetype, betalingsmetode, beløb,
-  tidspunkt, Kilde = App og Testbetaling = Ja. *Kilde: C5.*
+- **SC-006**: 100 % af betalinger fra appen har HUB, salgssted, betalingsmetode, beløb, tidspunkt,
+  Kilde = App og Testbetaling = Ja, og køb med gæster er delt i medarbejder og gæster i udtrækket.
+  *Kilde: C5.*
 - **SC-007**: De importerede septemberdata afstemmer med kassedataene: 25.458 frokoster og
   813.675,50 kr. inkl. moms, og dashboardets visning d viser 12 kvarterer pr. HUB. *Kilde: KD, C6.*
-- **SC-008**: En gæst, der ikke er bekræftet intern, betaler i 100 % af testene den eksterne pris.
-  *Kilde: C7.*
+- **SC-008**: I 100 % af testene betaler en medarbejder medarbejderprisen plus gæsteprisen pr.
+  gæst, og en mail uden for lejernes domæner kan ikke oprette en profil. *Kilde: FB, C7.*
 - **SC-009**: Ved en senere pilot kan betalingsgraden måles som betalte frokoster fra appen i
   forhold til en særskilt optælling af udleverede frokoster; gap-analysens forslag til mål er
   under 2 % ubetalte (mod 5–10 % i dag, Madkastellets estimat). *Kilde: GAP G1 (KPI), C6. Målet
   skal aftales med Madkastellet.*
+- **SC-010**: Ugens menu vises for mandag–fredag, og søndagsjobbet henter næste uges menu i de
+  automatiske tests. *Kilde: FB.*
 
 ---
 
 ## Assumptions
 
-- Prisen er fast pr. frokost og afhænger kun af gæstetype (intern 30,95 kr., ekstern 61,90 kr.
-  inkl. moms ifølge Prisoversigt.xlsx); der vejes eller tælles ikke.
-- Én betaling dækker én frokost til den gæst, der har betalt.
+- Prisen er fast pr. frokost: medarbejderpris 30,95 kr. (Prisoversigt.xlsx) og gæstepris 60,95 kr.
+  (FB) inkl. moms; der vejes eller tælles ikke.
+- Én betaling dækker medarbejderens frokost og højst 5 gæster, som medarbejderen har inviteret.
+- Madkastellets menu-API kendes ikke endnu. Prototypen bruger en testkilde med faste retter og et
+  HTTP-format (`GET ?from=&to=` → `{date, title, description}`), der kan tilpasses det rigtige API.
 - Nets testmiljø understøtter kort; i hvilket omfang Apple Pay og MobilePay kan testes, eller skal
   simuleres, afklares i planen (FR-012).
-- Bekræftelse af intern gæstetype via mail kræver, at admin har registreret lejernes maildomæner
-  som stamdata; ellers bekræfter admin manuelt.
-- Testdata ved opstart dækker HUB1–3, alle salgssteder, produkter med priser og testbrugere for
-  hver rolle og gæstetype (C10).
+- Oprettelse af en profil kræver, at admin har registreret lejernes maildomæner som stamdata.
+  Mailadressen verificeres ikke i prototypen; det er en kendt begrænsning (se Clarifications
+  2026-12-11).
+- Testdata ved opstart dækker HUB1–3, alle salgssteder, produkter med priser, ugens menu og
+  testbrugere for hver rolle (C10).
 - Demoen køres som PWA i browseren, også på iPhone via en adresse, telefonen kan nå (C10).
 
 ## Ude af scope for fase 1
@@ -453,6 +528,21 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
   udleveringer er fjernet. De erstattes af en digital betalingsskærm (US2, FR-013–FR-018).
   Gatewayen er nu Nets testmiljø.
 
+### Session 2026-12-11 (feedback fra Martine på PoC'en)
+
+- Q: Hvor længe gælder billetten? → A: Hele dagen. Det er fint, at en medarbejder går op og får
+  frokost to gange samme dag med den samme billet.
+- Q: Skal der være interne og eksterne brugere med hver sit login eller et gæstelogin? → A: Nej,
+  det droppes helt. En intern bruger inviterer typisk den eksterne gæst, så medarbejderen tilføjer
+  gæsten som tilkøb, når de selv bestiller frokost. Gæsten koster 60,95 kr.
+- Q: Nedtælling på betalingsskærmen? → A: Droppes. Betalingsskærmen viser dagens klokkeslæt og
+  dagens visuelle udtryk, men ingen nedtælling.
+- Q: Menu? → A: Tilføj ugens menukort, fx via et API, der henter menuen hver søndag.
+- Konsekvens: gæstetype på brugeren, mailbekræftelse af lejermail og admins bekræftelse af
+  gæstetyper er fjernet (tidligere FR-003, FR-022, SC-008). Kun mails på et lejerdomæne kan oprette
+  en profil; mailen verificeres ikke i prototypen (kendt begrænsning, kan tilføjes som
+  aktiveringsmail senere).
+
 ---
 
 ## Sporbarhed (kort oversigt)
@@ -465,5 +555,7 @@ kan skelnes, og septembertallene afstemmer med kassedataene.
 | Papirbillet er det eneste bevis | BPMN, GAP G3 | FR-007, FR-013–FR-016 | Ja |
 | Ubetalte måltider ses ikke i kassedata | BPMN, GAP G4 | US5, FR-024–FR-029 | Delvist: kræver optælling ved pilot |
 | Kø og travlhed i spidsen | KD, GAP G5 | FR-006, FR-020 | Ja |
-| Køb skal kunne fordeles på medarbejdere og gæster | PF, INT | US3, FR-003, FR-024 | Ja |
-| Ingen samlet styring på tværs af HUB'er | GAP G6 | US4, US5, FR-021, FR-022, FR-027 | Ja |
+| Køb skal kunne fordeles på medarbejdere og gæster | PF, INT, FB | US3, FR-003, FR-024 | Ja: gæster registreres som tilkøb på medarbejderens køb |
+| Gæster skal ikke have eget login | FB | US3, FR-001, FR-003 | Ja |
+| Ugens menu skal kunne ses i appen | FB | US6, FR-033–FR-035 | Ja (testkilde; rigtigt API kobles på via adapter) |
+| Ingen samlet styring på tværs af HUB'er | GAP G6 | US4, US5, FR-021, FR-027 | Ja |

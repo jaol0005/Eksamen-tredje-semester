@@ -6,6 +6,7 @@ import { importFile } from '../../src/modules/import/import.service.js';
 import { db, query } from '../../src/db/index.js';
 import { USERS } from '../helpers.js';
 import { freezeTime, placeOrder } from './takeaway-helpers.js';
+import { buyLunch } from './lunch-helpers.js';
 import { vi } from 'vitest';
 
 const ctx = createTestContext();
@@ -16,7 +17,7 @@ async function confirmedLunch(outletKey, method = 'mobilepay', at = '2026-12-08T
   await query(
     `INSERT INTO payments (user_id, outlet_id, purpose, guest_type, method, method_simulated, amount_ore, gateway, status, created_at, confirmed_at)
      VALUES ($1, $2, 'lunch', 'external', $3, $3 <> 'card', 6190, 'fake', 'confirmed', $4, $4)`,
-    [ctx.data.userIds['gaest.ekstern@madkastellet.test'], ctx.data.outletIds[outletKey], method, at],
+    [ctx.data.userIds['mette@klp.test'], ctx.data.outletIds[outletKey], method, at],
   );
 }
 
@@ -36,10 +37,10 @@ describe('reporting-skemaet', () => {
   it('v_sales har appens betalte takeaway med antal retter, beløb og afhentnings-HUB (T061)', async () => {
     freezeTime();
     try {
-      await placeOrder(ctx, USERS.external, {
+      await placeOrder(ctx, USERS.mette, {
         body: { lines: [{ productId: ctx.data.takeawayProductIds['Dagens varme ret'], quantity: 3 }] },
       });
-      await placeOrder(ctx, USERS.external, { outcome: 'declined' });
+      await placeOrder(ctx, USERS.mette, { outcome: 'declined' });
     } finally {
       vi.useRealTimers();
     }
@@ -51,7 +52,7 @@ describe('reporting-skemaet', () => {
       hub: 'HUB2',
       outlet: 'Kantinen',
       pickup_hub: 'HUB2',
-      guest_type: 'external',
+      guest_type: 'internal',
       payment_method: 'card',
       quantity: 3,
       amount_ore: 12000,
@@ -62,8 +63,8 @@ describe('reporting-skemaet', () => {
     freezeTime();
     let a, b;
     try {
-      a = await placeOrder(ctx, USERS.external);
-      b = await placeOrder(ctx, USERS.external);
+      a = await placeOrder(ctx, USERS.mette);
+      b = await placeOrder(ctx, USERS.mette);
     } finally {
       vi.useRealTimers();
     }
@@ -96,7 +97,7 @@ describe('reporting-skemaet', () => {
     freezeTime();
     let paid;
     try {
-      paid = await placeOrder(ctx, USERS.external, {
+      paid = await placeOrder(ctx, USERS.mette, {
         body: {
           lines: [
             { productId: ctx.data.takeawayProductIds['Dagens varme ret'], quantity: 2 },
@@ -104,7 +105,7 @@ describe('reporting-skemaet', () => {
           ],
         },
       });
-      await placeOrder(ctx, USERS.external, { outcome: 'declined' });
+      await placeOrder(ctx, USERS.mette, { outcome: 'declined' });
     } finally {
       vi.useRealTimers();
     }
@@ -114,7 +115,7 @@ describe('reporting-skemaet', () => {
     );
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.order_id === paid.order.id)).toBe(true);
-    expect(rows[0]).toMatchObject({ hub: 'HUB2', outlet: 'Kantinen', guest_type: 'external', product: 'Dagens varme ret', quantity: 2 });
+    expect(rows[0]).toMatchObject({ hub: 'HUB2', outlet: 'Kantinen', guest_type: 'internal', product: 'Dagens varme ret', quantity: 2 });
     expect(rows[0]).toMatchObject({ order_number: paid.order.orderNumber, status_label: 'Betalt', source: 'App', test_payment: 'Ja' });
     expect(rows.reduce((s, r) => s + r.line_total_ore, 0)).toBe(paid.verified.body.totalOre);
   });
@@ -141,11 +142,24 @@ describe('reporting-skemaet', () => {
     expect(rows[0].occurred_at_local.toISOString?.() ?? String(rows[0].occurred_at_local)).toMatch(/11:31/);
   });
 
+  it('en frokost med gæster deles i medarbejderens frokost og gæsternes frokoster (feedback 11/12)', async () => {
+    await buyLunch(ctx, USERS.mette, { body: { guestCount: 2 } });
+    const { rows } = await asTableau(
+      `SELECT guest_type, quantity, amount_ore FROM reporting.v_sales WHERE source = 'App' ORDER BY guest_type DESC`,
+    );
+    expect(rows).toEqual([
+      { guest_type: 'internal', quantity: 1, amount_ore: 3095 },
+      { guest_type: 'external', quantity: 2, amount_ore: 2 * 6095 },
+    ]);
+    const daily = await asTableau(`SELECT quantity FROM reporting.v_daily_sales WHERE source = 'App'`);
+    expect(daily.rows).toEqual([{ quantity: 3 }]);
+  });
+
   it('afventende og fejlede betalinger kommer ikke med', async () => {
     await query(
       `INSERT INTO payments (user_id, outlet_id, purpose, guest_type, method, amount_ore, gateway)
        VALUES ($1, $2, 'lunch', 'external', 'card', 6190, 'fake')`,
-      [ctx.data.userIds['gaest.ekstern@madkastellet.test'], ctx.data.outletIds['HUB2/Kantinen']],
+      [ctx.data.userIds['mette@klp.test'], ctx.data.outletIds['HUB2/Kantinen']],
     );
     expect((await query(`SELECT count(*) AS n FROM reporting.v_sales WHERE source = 'App'`)).rows[0].n).toBe(0);
   });

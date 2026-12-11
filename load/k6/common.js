@@ -19,7 +19,7 @@ export function registerGuests(count, hubCode = 'HUB1') {
   for (let i = 0; i < count; i += 1) {
     const res = http.post(
       `${API}/auth/register`,
-      JSON.stringify({ email: `k6-${run}-${i}@madkastellet.test`, password: 'Belastning2026!', name: `Belastning ${i}`, defaultHubId: hub.id }),
+      JSON.stringify({ email: `k6-${run}-${i}@klp.test`, password: 'Belastning2026!', name: `Belastning ${i}`, defaultHubId: hub.id }),
       { headers: JSON_HEADERS },
     );
     check(res, { 'registrering 201': (r) => r.status === 201 });

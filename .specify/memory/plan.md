@@ -1,6 +1,6 @@
 # Implementation Plan: Fase 1 – Frokostbetaling med digital betalingsbekræftelse
 
-**Branch**: `001-frokostbetaling` | **Date**: 2026-12-07 | **Spec**: [spec.md](./spec.md)
+**Branch**: `001-frokostbetaling` | **Date**: 2026-12-07, opdateret 2026-12-11 (feedback fra Martine, se sidste afsnit) | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `.specify/memory/spec.md`
 
@@ -9,19 +9,20 @@ godkendelse)
 
 ## Summary
 
-Gæsten opretter en profil, vælger standard-HUB og betaler for én frokost med kort, Apple Pay eller
-MobilePay på Nets' hostede betalingsside i testmiljøet. Backenden beregner prisen ud fra den
-bekræftede gæstetype, opretter købet og betalingen i én databasetransaktion og markerer først
+Medarbejderen opretter en profil med sin arbejdsmail (et lejerdomæne), vælger standard-HUB og
+betaler for sin frokost og eventuelle eksterne gæster (0–5) med kort, Apple Pay eller MobilePay på
+Nets' hostede betalingsside i testmiljøet. Backenden beregner beløbet som medarbejderpris + antal
+gæster × gæstepris, opretter købet og betalingen i én databasetransaktion og markerer først
 købet som betalt, når den selv har hentet betalingens status hos Nets og fundet det rigtige beløb
 og den rigtige reference. Derefter viser appen en digital betalingsskærm med "Testbetaling",
-dato, salgssted og dagens visuelle udtryk. Udtrykket beregnes af serveren ud fra datoen og en
+dato, salgssted, antal personer og dagens visuelle udtryk; billetten gælder hele dagen. Udtrykket beregnes af serveren ud fra datoen og en
 hemmelig nøgle, så det skifter hver dag og ikke kan forudsiges. Skærmen er animeret og reagerer
-på berøring. Admin vedligeholder HUB'er, salgssteder, produkter, priser og lejernes maildomæner
-og bekræfter gæstetyper. Kassedata for september og oktober 2026 importeres fra eksportfilerne,
+på berøring. Admin vedligeholder HUB'er, salgssteder, produkter, medarbejder- og gæstepriser og
+lejernes maildomæner. Ugens menu hentes fra en menukilde hver søndag og vises i appen. Kassedata for september og oktober 2026 importeres fra eksportfilerne,
 og et read-only skema `reporting` giver Tableau appdata og historiske data adskilt på kilde.
 
-**Fase 1 ejer den fælles kerne.** Projektskelet, Docker Compose, login og roller, profil og
-gæstetype, modulerne `users`, `locations`, `catalog`, `payments` og `import`, betalingsadapteren
+**Fase 1 ejer den fælles kerne.** Projektskelet, Docker Compose, login og roller, profil,
+modulerne `users`, `locations`, `catalog`, `payments`, `menu` og `import`, betalingsadapteren
 mod Nets, importen og reporting-skemaet bygges her og kun her. Fase 2 (takeaway,
 [plan2.md](./plan2.md)) bygger videre på kernen gennem `PaymentService` og `reporting.v_sales`.
 Se afsnittet "Fælles kerne og fase 2" nederst.
@@ -32,7 +33,7 @@ Se afsnittet "Fælles kerne og fase 2" nederst.
 
 **Primary Dependencies**: Express 5, `pg`, `node-pg-migrate`, `zod` (validering),
 `swagger-ui-express` + `yaml` (OpenAPI), `jsonwebtoken` + `bcrypt` (login), `pino` (logning),
-`exceljs` (import af kassedata), `nodemailer` (verificering af lejermail); Expo SDK med Expo Router
+`exceljs` (import af kassedata); Expo SDK med Expo Router
 og React Native Web (PWA), `react-native-reanimated` til betalingsskærmens animation
 
 **Storage**: PostgreSQL 17
@@ -64,14 +65,14 @@ seed som eksempel
 | 2 | Betalingsstatus bekræftes af Nets | `PaymentService.verify()` henter betalingen hos Nets (`GET /v1/payments/{id}`), tjekker reference og reserveret beløb og trækker beløbet, før købet bliver betalt. Tilbagevenden fra Nets og webhooket udløser kun `verify()`. `UNIQUE(gateway_payment_id)`, `UNIQUE(lunch_purchases.payment_id)` og en rækkelås giver én bekræftelse. Betalingsskærmen kræver `payments.status = 'confirmed'`. | ✅ |
 | 3 | Digital betalingsbekræftelse | `GET /api/lunch/purchases/{id}/receipt` returnerer kun data for en bekræftet betaling fra i dag (dansk tid). Skærmen viser "Testbetaling", dato, HUB og salgssted og dagens tema: farver, symbol og mønster, som serveren beregner med HMAC-SHA256 af datoen og `DAILY_THEME_SECRET` ([research-fase1.md](../research-fase1.md#r4)). Skærmen er animeret, reagerer på berøring og viser et ur, der går. Ingen scanning og intet godkendelsestrin for kokkene. | ✅ |
 | 4 | Hurtigt og enkelt | Højst 3 trin (FR-006): vælg frokost (standard-HUB og sidste salgssted forvalgt), vælg metode og "Betal", godkend hos Nets. Danske fejlbeskeder med næste skridt. k6-scenariet `load/k6/lunch.js` kører 30 køb/min i 5 min og kræver p95 < 2 s for statusopslag ([research-fase1.md](../research-fase1.md#r7)). | ✅ |
-| 5 | Data og priser | Prisen slås op i `catalog` ud fra `users.confirmed_guest_type`; zod-skemaet er `strict()`, så `price`, `amount` og `guestType` i en request giver 400. `timestamptz` i UTC og visning med `Europe/Copenhagen`; `service_date` er den danske dato. `source` og `is_test` på hver betaling. Importerede data har `source = 'import'`, og manglende værdier vises som "Ukendt". | ✅ |
+| 5 | Data og priser | Prisen slås op i `catalog`: medarbejderpris (`prices.guest_type = 'internal'`) for medarbejderen og gæstepris (`'external'`) pr. gæst; klienten sender kun `guestCount` (0–5). zod-skemaet er `strict()`, så `price`, `amount` og `guestType` i en request giver 400. `timestamptz` i UTC og visning med `Europe/Copenhagen`; `service_date` er den danske dato. `source` og `is_test` på hver betaling. Importerede data har `source = 'import'`, og manglende værdier vises som "Ukendt". | ✅ |
 | 6 | Tableau og før/efter | Skemaet `reporting` har `v_sales` (app + import), `v_hourly_activity` (visning d) og `v_outlets` (HUB1 = 3 salgssteder). Importen afstemmes: september 25.458 frokoster og 81.367.550 øre. Datagrundlaget har betalte frokoster pr. HUB, salgssted og dag (FR-029); betalingsgraden måles ikke i appen. | ✅ |
-| 7 | Sikkerhed og roller | Roller `guest`, `staff`, `admin`; 401/403 via fælles middleware. Intern gæstetype bekræftes kun ved verificeret lejermail (engangslink med udløb) eller af admin. Kun Nets' hostede side; ingen kortdata. `.env` i `.gitignore`. pino redigerer `authorization`, `password`, `token`. Tabel over kort, Apple Pay og MobilePay i [research-fase1.md](../research-fase1.md#r2) (FR-012). | ✅ |
-| 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Selvstændige moduler: `users`, `locations`, `catalog`, `payments`, `lunch` og `import` (fase 2 tilføjer `takeaway`). `PaymentGateway`- og `PosImportAdapter`-interfaces. Kontrakt i [contracts/openapi-core.yaml](./contracts/openapi-core.yaml) med endpoints til brugere, HUB'er, salgssteder, produkter, priser og betalinger. Swagger UI på `/api/docs`. Fase 3 tilføjes som nye moduler, der kalder `PaymentService` og `catalog` uden at ændre dem. | ✅ |
-| 9 | Dataintegritet | 3NF-tabeller med PK/FK ([data-model-fase1.md](../data-model-fase1.md)); HUB og salgssted er separate tabeller; beløb `integer` i øre; køb + betaling i én transaktion; versionerede migrationer. Bevidst denormalisering: `payments.guest_type` og `amount_ore` er kopier fra købstidspunktet, så en prisændring ikke ændrer betalte køb (FR-021). | ✅ |
-| 10 | Drift med én kommando | `docker compose up --build` starter `web`, `api`, `db` og `mail` (Mailpit til verificeringsmails i test) med healthchecks; migrationer og seed køres ved opstart af `api`. Konfiguration via miljøvariabler (`NODE_ENV`, `PAYMENT_GATEWAY` m.fl.). Timeout 10 s mod Nets, `statement_timeout` 5 s og forbindelsestimeout 3 s mod databasen. Kritiske fejl logges med tidspunkt og `paymentId`. README beskriver iPhone-demo, import og demoforløb. | ✅ |
-| 11 | Test | Automatiske tests for verificering, afvist/annulleret/afventende, timeout fra Nets og databasen, gentagne og samtidige bekræftelser, pris og gæstetype fra klient, 401/403/400/409, import (afstemning, ingen dubletter, appdata uændret) og read-only Tableau-rolle. k6-rapport og dokumenteret Nets-demo. | ✅ |
-| 12 | AI og ejerskab | Promptlog i `docs/prompts/2026-12-07-plan-tasks-fase1.md`; spec, plan og tasks opdateres sammen. | ✅ |
+| 7 | Sikkerhed og roller | Roller `guest` (medarbejder hos en lejer), `staff`, `admin`; 401/403 via fælles middleware. Kun mails på et aktivt lejerdomæne kan oprette en profil; eksterne gæster har ikke login (FB). Kun Nets' hostede side; ingen kortdata. `.env` i `.gitignore`. pino redigerer `authorization`, `password`, `token`. Tabel over kort, Apple Pay og MobilePay i [research-fase1.md](../research-fase1.md#r2) (FR-012). | ✅ |
+| 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Selvstændige moduler: `users`, `locations`, `catalog`, `payments`, `lunch`, `menu` og `import` (fase 2 tilføjer `takeaway`). `PaymentGateway`-, `MenuSource`- og `PosImportAdapter`-interfaces. Kontrakt i [contracts/openapi-core.yaml](./contracts/openapi-core.yaml) med endpoints til brugere, HUB'er, salgssteder, produkter, priser og betalinger. Swagger UI på `/api/docs`. Fase 3 tilføjes som nye moduler, der kalder `PaymentService` og `catalog` uden at ændre dem. | ✅ |
+| 9 | Dataintegritet | 3NF-tabeller med PK/FK ([data-model-fase1.md](../data-model-fase1.md)); HUB og salgssted er separate tabeller; beløb `integer` i øre; køb + betaling i én transaktion; versionerede migrationer. Bevidst denormalisering: `payments.amount_ore` og `lunch_purchases.guest_unit_price_ore` er kopier fra købstidspunktet, så en prisændring ikke ændrer betalte køb (FR-021). | ✅ |
+| 10 | Drift med én kommando | `docker compose up --build` starter `web`, `api`, `db` og `mail` (Mailpit; bruges ikke længere efter 11/12) med healthchecks; migrationer og seed køres ved opstart af `api`. Konfiguration via miljøvariabler (`NODE_ENV`, `PAYMENT_GATEWAY` m.fl.). Timeout 10 s mod Nets, `statement_timeout` 5 s og forbindelsestimeout 3 s mod databasen. Kritiske fejl logges med tidspunkt og `paymentId`. README beskriver iPhone-demo, import og demoforløb. | ✅ |
+| 11 | Test | Automatiske tests for verificering, afvist/annulleret/afventende, timeout fra Nets og databasen, gentagne og samtidige bekræftelser, pris og gæstetype fra klient, gæster som tilkøb (beløb, højst 5, genbrug af afventende betaling kun ved samme antal), profil kun med lejermail, ugens menu og søndagsjobbet, 401/403/400/409, import (afstemning, ingen dubletter, appdata uændret) og read-only Tableau-rolle. k6-rapport og dokumenteret Nets-demo. | ✅ |
+| 12 | AI og ejerskab | Promptlog i `docs/prompts/2026-12-07-plan-tasks-fase1.md`; spec, plan og tasks opdateres sammen; ændringerne efter feedback 11/12 er beskrevet i `docs/prompts/2026-12-11-feedback-martine.md`. | ✅ |
 
 **Re-check efter Phase 1 design**: Datamodellen og kontrakten ændrer ikke vurderingen. Én
 afvejning er noteret: Kassedataene er aggregerede (pr. måned, dag eller kvarter), så de historiske
@@ -123,13 +124,15 @@ backend/
 │   ├── adapters/
 │   │   ├── payment-gateway/     # PaymentGateway, NetsGateway, FakePaymentGateway
 │   │   ├── pos/                 # PosImportAdapter, ExcelExportImportAdapter
-│   │   └── mail/                # MailSender (SMTP → Mailpit i test)
+│   │   ├── menu-source/         # MenuSource, HttpMenuSource (menu-API), FakeMenuSource
+│   │   └── mail/                # MailSender (bruges ikke efter 11/12)
 │   ├── modules/
-│   │   ├── users/               # profil, login, standard-HUB, gæstetype, lejere
+│   │   ├── users/               # profil (kun lejermail), login, standard-HUB, lejere
 │   │   ├── locations/           # hubs, outlets
-│   │   ├── catalog/             # products, prices (prisopslag pr. gæstetype)
+│   │   ├── catalog/             # products, prices (medarbejderpris og gæstepris)
 │   │   ├── payments/            # PaymentService (start, verify, onConfirmed-hooks), webhook, expiry-job
-│   │   ├── lunch/               # menu, køb, kvittering, dagens tema
+│   │   ├── lunch/               # menu, køb med gæster, kvittering, dagens tema
+│   │   ├── menu/                # ugens menu, søndagsjob, admin "hent igen"
 │   │   └── import/              # historiske kassedata
 │   └── lib/                     # time (UTC/dansk tid), money (øre), daily-theme
 └── tests/
@@ -140,9 +143,9 @@ backend/
 frontend/                        # Expo (React Native Web, PWA)
 ├── app/
 │   ├── login.tsx, register.tsx
-│   ├── (guest)/                 # forside, frokost, betaling, betalingsskærm, mine køb, profil
+│   ├── (guest)/                 # forside, frokost (med gæster), betaling, betalingsskærm, ugens menu, mine køb, profil
 │   ├── (staff)/                 # tom i fase 1; takeaway i fase 2
-│   └── (admin)/                 # stamdata, priser, lejere, gæstetyper
+│   └── (admin)/                 # stamdata, medarbejder- og gæstepriser, lejere, ugens menu
 ├── src/api/                     # klient genereret ud fra openapi.yaml
 └── src/components/              # PaymentScreen, DailyThemePattern, …
 
@@ -159,14 +162,16 @@ begge bruger de samme kernemoduler, og fase 3 kan tilføjes på samme måde.
 ## Betalingsflow (frokost)
 
 1. Gæsten åbner Frokost. Appen henter `GET /api/lunch/menu?outletId=` med forvalgt salgssted
-   (standard-HUB; sidst brugte salgssted i HUB'en). Prisen kommer fra serveren. **Trin 1**: vælg
-   frokost.
+   (standard-HUB; sidst brugte salgssted i HUB'en). Svaret har medarbejderpris, gæstepris,
+   `maxGuests` og dagens ret fra ugens menu. **Trin 1**: vælg frokost og evt. antal gæster (0–5).
 2. **Trin 2**: vælg betalingsmetode og tryk "Betal". `POST /api/lunch/purchases
-   {outletId, productId, method}` validerer, slår prisen op ud fra den bekræftede gæstetype og
-   opretter `payments` (`pending`, `purpose = 'lunch'`) og `lunch_purchases` i én transaktion.
+   {outletId, productId, method, guestCount}` validerer, beregner medarbejderpris + guestCount ×
+   gæstepris og opretter `payments` (`pending`, `purpose = 'lunch'`) og `lunch_purchases` (med
+   `guest_count` og `guest_unit_price_ore`) i én transaktion.
    `PaymentService.start()` opretter betalingen hos Nets (`POST /v1/payments`) med beløb,
    reference (`lunch_purchases.id`), retur-URL og webhook og returnerer `checkoutUrl`.
-   Hvis gæsten allerede har en `pending` frokostbetaling fra de sidste 15 minutter, genbruges den
+   Hvis gæsten allerede har en `pending` frokostbetaling fra de sidste 15 minutter til samme
+   salgssted, frokost og antal gæster, genbruges den
    i stedet for at oprette en ny, så gæsten ikke trækkes to gange ved et nyt forsøg.
 3. **Trin 3**: gæsten godkender på Nets' side og sendes tilbage til `/lunch/return?purchaseId=`.
 4. Både tilbagevenden (`POST /api/lunch/purchases/{id}/verify`) og webhooket
@@ -189,25 +194,37 @@ begge bruger de samme kernemoduler, og fase 3 kan tilføjes på samme måde.
 ## Betalingsskærmen
 
 - `GET /api/lunch/purchases/{id}/receipt` → 200 med `isTest`, `serviceDate`, `hub`, `outlet`,
-  `productName`, `paidAt` og `theme {date, colors[3], symbol, patternSeed}`; 409, hvis betalingen
+  `productName`, `guestCount`, `validAllDay`, `paidAt` og `theme {date, colors[3], symbol, patternSeed}`; 409, hvis betalingen
   ikke er bekræftet; 410, hvis `service_date` ikke er i dag (dansk tid). Gæsten kan kun hente sine
   egne køb (ellers 404).
 - Frontenden tegner en fuldskærm med stor dato ("Mandag 7. december"), salgssted, et stort symbol,
-  et baggrundsmønster i dagens farver, der bevæger sig langsomt, og et ur med sekunder. Berøring
+  et baggrundsmønster i dagens farver, der bevæger sig langsomt, antal personer med stor skrift
+  ("1 + 2 gæster"), "gælder hele dagen" og et ur med sekunder (klokkeslæt, ingen nedtælling). Berøring
   giver en synlig ringeffekt (FR-015). "Testbetaling" står øverst (FR-010).
 - "Mine køb" (`GET /api/lunch/purchases/mine`) viser historikken; kun dagens bekræftede køb har en
-  knap til betalingsskærmen (FR-016).
+  knap til betalingsskærmen, og den kan åbnes så mange gange som nødvendigt den dag (FR-016).
 
-## Gæstetype og lejermail
+## Medarbejdere, gæster og lejere (efter feedback 11/12)
 
-- `PATCH /api/me` sætter `defaultHubId` og `declaredGuestType`. `confirmed_guest_type` kan ikke
-  sættes af gæsten.
-- `POST /api/me/guest-type/email-verification {email}`: hvis domænet findes i `lessee_domains`,
-  sendes et engangslink (token gemmes som SHA-256-hash, udløber efter 24 timer).
-  `POST /api/me/guest-type/email-verification/confirm {token}` sætter
-  `confirmed_guest_type = 'internal'`, `guest_type_confirmed_by = 'email'`. I test og demo fanges
-  mailen i Mailpit (`http://localhost:8025`).
-- `POST /api/admin/users/{id}/guest-type {confirmedGuestType}` lader admin bekræfte eller fjerne.
+- `POST /api/auth/register` tjekker, at mailens domæne findes i `lessee_domains` for en aktiv
+  lejer; ellers 400 med feltet `email`. Mailen verificeres ikke i prototypen (kendt begrænsning).
+- `PATCH /api/me` sætter kun `name` og `defaultHubId`. Der er ingen gæstetype på brugeren;
+  kolonnerne og tabellen `email_verifications` er fjernet i migration 007.
+- `prices.guest_type` beholdes som pristype: `internal` = medarbejderpris (30,95 kr.),
+  `external` = gæstepris (60,95 kr.). Takeaway bruger kun medarbejderprisen.
+- `reporting.v_sales` deler et frokostkøb med gæster i to rækker (medarbejder `internal` med antal 1
+  og gæster `external` med antal `guest_count`); `v_daily_sales` tæller personer.
+
+## Ugens menu (efter feedback 11/12)
+
+- `MenuSource`-interface med `FakeMenuSource` (faste testretter, to ugeplaner) og `HttpMenuSource`
+  (`GET <MENU_API_URL>?from=&to=` → `[{date, title, description}]` eller `{days: [...]}`, timeout
+  `MENU_TIMEOUT_MS`). Valg med `MENU_SOURCE=fake|api`.
+- Tabellen `menu_days (menu_date PK, title, description, source, fetched_at)`.
+- Et job kører hver time og henter næste uges menu én gang om søndagen (dansk tid). Findes en uge
+  ikke, hentes den første gang, nogen ser den. Fejl fra menukilden giver `unavailable = true` og
+  en dansk besked; frokostkøb påvirkes ikke.
+- `GET /api/menu/week?date=` (alle med login) og `POST /api/admin/menu/refresh` (admin).
 
 ## Import og Tableau
 
@@ -237,7 +254,7 @@ stedet for at bygge dem igen:
 | Kernemigration (users, lessees, hubs, outlets, products, prices, payments, staff_outlets) | T009 | T009, del af T011 |
 | Auth, errors, validate | T010, T011 | T015, T016 |
 | app.js, Swagger, health, logning | T012 | T021 |
-| users-modul (login og profil; standard-HUB og gæstetype; admin-bekræftelse) | T013, T045, T047, T048, T053 | T011, T012 |
+| users-modul (login og profil; standard-HUB; lejere) | T013, T045, T047, T048, T053 | T011, T012 |
 | locations-modul (læsning; admin-CRUD) | T014, T051 | T010 |
 | catalog-modul (prisopslag; admin) | T024, T052 | del af T033, T057 |
 | Betalingsadapter, Nets, PaymentService, webhook, expiry-job | T016–T020 | T017–T020, del af T053 |
@@ -254,7 +271,8 @@ Takeaway-specifikke dele bliver i fase 2: `product_outlets`, `takeaway_settings`
 
 | Tilføjelse | Hvorfor den er nødvendig | Enklere alternativ, der blev fravalgt |
 |---|---|---|
-| Mailpit-container (`mail`) | FR-003 kræver en verificeret lejermail; uden en mailserver kan flowet ikke demonstreres eller testes | Logge verificeringslinket – strider mod C7 (ingen tokens i logs) |
+| Mailpit-container (`mail`) | Oprindeligt til verificering af lejermail. Bruges ikke efter 11/12, men beholdes til en senere aktiveringsmail | Fjerne containeren nu – gøres, hvis aktiveringsmail ikke kommer med |
+| Menukilde bag interface og søndagsjob | FR-034: menuen skal kunne hentes fra Madkastellets API, som endnu ikke kendes | Indtaste menuen manuelt i admin – giver Madkastellet en ny opgave |
 
 ## Afvigelser under implementeringen (2026-12-08)
 
@@ -264,3 +282,16 @@ Nets-referencen er betalingens id; `payments` har også `checkout_url` og `charg
 verificerer hos Nets før annullering; en testgateway (`PAYMENT_GATEWAY=fake`) bruges til tests og
 offline demo; frontendens personale- og adminsider ligger i `app/staff/` og `app/admin/`, og
 animationerne bruger React Natives `Animated` i stedet for `react-native-reanimated`.
+
+## Ændringer efter feedback fra Martine (2026-12-11)
+
+Martine så PoC'en og bad om fire ændringer (spec, Clarifications session 2026-12-11):
+
+| Feedback | Ændring | Spec |
+|---|---|---|
+| Billetten skal gælde hele dagen; det er fint at gå op to gange | Betalingsskærmen kan åbnes hele betalingsdagen så mange gange som nødvendigt og viser "gælder hele dagen" | FR-016, US2 |
+| Drop interne/eksterne brugere og gæstelogin; medarbejderen tilføjer gæster, 60,95 kr. | Gæstetype, mailbekræftelse og admins bekræftelse fjernet; profil kun med lejermail; `guestCount` 0–5 på frokostkøbet; gæstepris 60,95 kr. (migration 007 afslutter den gamle pris på 61,90 kr.) | FR-001, FR-003, FR-004, FR-022, FR-024, US3, US4 |
+| Drop nedtælling | PoC'en havde ingen nedtælling; skærmen viser klokkeslæt og dagens udtryk, og kravet står nu eksplicit | FR-013 |
+| Ugens menu via et API, der henter hver søndag | Modulet `menu` med `MenuSource`-adapter, søndagsjob, `GET /api/menu/week` og admin "hent igen" | FR-033–FR-035, US6 |
+
+Kontrakten `contracts/openapi-core.yaml` og `backend/openapi.yaml` er opdateret tilsvarende.

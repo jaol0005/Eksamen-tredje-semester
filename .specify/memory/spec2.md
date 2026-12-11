@@ -3,6 +3,7 @@
 **Feature Branch**: `002-takeaway`
 **Created**: 2026-12-07
 **Status**: Draft
+**Updated**: 2026-12-11 (takeaway bruger altid medarbejderprisen efter feedback fra Martine)
 **Constitution**: versionsforslag 2.0.0 (opdateret 2026-12-06; afventer gruppens godkendelse)
 **Input**: User description: "Fase 2: Gæsten bestiller og betaler takeaway, vælger et afhentningstidspunkt, og køkkenet får en oversigt over betalte bestillinger. Takeaway bruger samme profil og betalingsintegration som frokost. Der er ingen saldo eller wallet; gæsten betaler med kort, Apple Pay eller MobilePay hver gang. Ifølge interviewet ligger værdien i takeaway i bestilling og planlægning og ikke i betalingskontrol."
 
@@ -245,8 +246,8 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 
 #### Profil, gæstetype og betaling (genbruges fra fase 1)
 
-- **FR-001**: Takeaway SKAL bruge den samme profil, standard-HUB og gæstetype som frokost
-  (001 FR-001–FR-004). Gæsten skal ikke oprette en ny profil. *Kilde: AFG, C8.*
+- **FR-001**: Takeaway SKAL bruge den samme profil og standard-HUB som frokost
+  (001 FR-001–FR-004). Alle med login er medarbejdere og betaler medarbejderprisen (ændret 11/12). Gæsten skal ikke oprette en ny profil. *Kilde: AFG, C8.*
 - **FR-002**: Takeaway SKAL betales med den samme betalingsintegration som frokost (Nets
   testmiljø, kort, Apple Pay eller MobilePay) og MÅ IKKE have sin egen betalingsløsning,
   saldo eller wallet. *Kilde: AFG, KD-TA (forudbetaling online i dag), C7, C8.*
@@ -254,7 +255,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 #### Menu og bestilling
 
 - **FR-003**: Gæsten SKAL kunne se takeaway-menuen for sin standard-HUB eller en anden valgt
-  HUB med navn, beskrivelse og pris for gæstens bekræftede gæstetype. *Kilde: KD-TA (retter pr.
+  HUB med navn, beskrivelse og medarbejderprisen (ændret 11/12). *Kilde: KD-TA (retter pr.
   HUB og specialiteter), KD-PRIS, C5.*
 - **FR-004**: Gæsten SKAL kunne lægge flere retter og flere styk af samme ret i én bestilling.
   *Kilde: KD-TA (ca. 2,2 retter pr. onlinebetaling).*
@@ -275,8 +276,8 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 
 #### Pris og betaling
 
-- **FR-008**: Serveren SKAL beregne prisen for hver ret og den samlede pris ud fra den
-  bekræftede gæstetype og de gældende priser, når bestillingen oprettes. Pris, gæstetype og
+- **FR-008**: Serveren SKAL beregne prisen for hver ret og den samlede pris ud fra
+  medarbejderprisen og de gældende priser (ændret 11/12), når bestillingen oprettes. Pris, gæstetype og
   beløb fra klienten MÅ IKKE påvirke beløbet. *Kilde: KD-PRIS, C5, C7.*
 - **FR-009**: Systemet SKAL kun registrere en takeaway-bestilling som betalt, når backenden har
   verificeret betalingen hos Nets og knyttet bekræftelsen til den rigtige transaktion. En besked
@@ -455,10 +456,18 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 _Ingen afklaringer endnu. Kør `/speckit-clarify`, eller afklar de åbne spørgsmål nedenfor med
 Madkastellet, før planen skrives._
 
+> **Ændret 2026-12-11 (feedback fra Martine, se 001 spec Clarifications 2026-12-11):** Der er ingen
+> interne og eksterne brugere længere. Alle med login er medarbejdere hos en lejer og betaler
+> medarbejderprisen (`prices.guest_type = 'internal'`), også for takeaway. "Gæstetype" i denne spec
+> læses derfor som pristype, og takeaway bruger altid medarbejderprisen. Eksterne gæster tilføjes
+> kun som tilkøb til frokost (001 FR-003).
+
+
 Åbne spørgsmål (svarene er indtil videre antaget under Assumptions):
 
 - Hvilke tidsrum og hvilken bestillingsfrist bruger Madkastellet i dag for takeaway?
-- Skal interne gæster have en anden takeaway-pris end eksterne?
+- ~~Skal interne gæster have en anden takeaway-pris end eksterne?~~ Afklaret 11/12: der er ingen
+  interne og eksterne brugere; alle betaler medarbejderprisen.
 - Udleveres takeaway fra ét salgssted pr. HUB, og i HUB1 fra hvilket?
 
 ---

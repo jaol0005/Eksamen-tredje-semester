@@ -7,6 +7,9 @@ import { formatKr } from '../../src/lib/format';
 import { useAction, useLoad } from '../../src/lib/useLoad';
 import { Badge, Button, Card, Choice, Field, H2, Loading, Notice, P, Row, Screen, Title } from '../../src/ui';
 
+// Medarbejdere betaler medarbejderprisen; gæsteprisen gælder gæster, som en medarbejder tager med til frokost.
+const PRICE_LABEL: Record<GuestType, string> = { internal: 'Medarbejderpris', external: 'Gæstepris' };
+
 function currentPrice(p: ProductAdmin, guestType: GuestType) {
   return p.prices.find((x) => x.guestType === guestType && x.validTo === null);
 }
@@ -57,7 +60,7 @@ export default function AdminProducts() {
     if (!amountOre) return;
     const ok = await run(
       () => api('/admin/prices', { method: 'POST', body: { productId: p.id, guestType, amountOre } }),
-      `Ny ${guestType === 'internal' ? 'intern' : 'ekstern'} pris for ${p.name}: ${formatKr(amountOre)}.`,
+      `Ny ${PRICE_LABEL[guestType].toLowerCase()} for ${p.name}: ${formatKr(amountOre)}.`,
     );
     if (ok) {
       setPriceInput((x) => ({ ...x, [key]: '' }));
@@ -82,13 +85,13 @@ export default function AdminProducts() {
             </Row>
           </Row>
           {p.description ? <P muted>{p.description}</P> : null}
-          {(['internal', 'external'] as const).map((gt) => {
+          {(p.kind === 'lunch' ? (['internal', 'external'] as const) : (['internal'] as const)).map((gt) => {
             const cur = currentPrice(p, gt);
             const key = `${p.id}:${gt}`;
             return (
               <Row key={gt}>
                 <P style={{ minWidth: 160 }}>
-                  {gt === 'internal' ? 'Intern' : 'Ekstern'}: {cur ? formatKr(cur.amountOre) : 'ingen pris'}
+                  {PRICE_LABEL[gt]}: {cur ? formatKr(cur.amountOre) : 'ingen pris'}
                 </P>
                 <Field
                   label="Ny pris (kr.)"

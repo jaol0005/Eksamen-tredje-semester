@@ -1,6 +1,11 @@
 # Implementation Plan: Fase 2 – Takeaway med forudbetaling og afhentningstidspunkt
 
-**Branch**: `002-takeaway` | **Date**: 2026-12-07 | **Spec**: [spec2.md](./spec2.md)
+**Branch**: `002-takeaway` | **Date**: 2026-12-07, opdateret 2026-12-11 | **Spec**: [spec2.md](./spec2.md)
+
+> **Ændret 2026-12-11 (feedback fra Martine):** Gæstetypen er fjernet fra brugeren. Takeaway
+> beregner altid prisen ud fra medarbejderprisen (`prices.guest_type = 'internal'`), og
+> `takeaway_orders.guest_type` er derfor altid `internal`. Se [plan.md](./plan.md), afsnittet
+> "Ændringer efter feedback fra Martine".
 
 **Input**: Feature specification from `.specify/memory/spec2.md`
 
@@ -25,7 +30,7 @@ historiske takeaway-linjer.
 gæsten betaler via Nets og viser en digital betalingsskærm ved buffeten. QR-scanning og
 registrering af den faktiske udlevering er en mulig senere udvidelse, som beskrives i TO-BE,
 og ligger uden for prototypen (constitution "Afgrænsning"). Hverken fase 1 eller fase 2 bygger
-derfor QR-scanning. Takeaway genbruger fase 1's profil, gæstetype, stamdata, betalingsadapter
+derfor QR-scanning. Takeaway genbruger fase 1's profil, stamdata, betalingsadapter
 og dataimport. Fase 1 ejer den fælles kerne ([plan.md](./plan.md), afsnittet "Fælles kerne og
 fase 2"), og den bygges kun dér. [tasks2.md](./tasks2.md) henviser til fase 1's [Kerne]-tasks i
 stedet for at bygge dem igen, og takeaway-kontrakten udvider `openapi-core.yaml` uden at
@@ -67,7 +72,7 @@ dag (KD-TA); 10 takeaway-varer; 3 roller
 | 2 | Betalingsstatus bekræftes af Nets | `PaymentService.verify()` henter betalingen hos Nets (`GET /v1/payments/{id}`) og sammenligner beløb og reference, før en bestilling bliver `paid`. Klientens "retur fra betaling" udløser kun en verificering. `UNIQUE(gateway_payment_id)` + rækkelås giver én bekræftelse og én bestilling. Afventende, afviste og annullerede betalinger vises ikke i køkkenet. | ✅ |
 | 3 | Digital betalingsbekræftelse | Ordrebekræftelsen viser "Testbetaling", ordrenummer, dato og salgssted. Ingen scanning ved afhentning. Dagens visuelle udtryk fra fase 1 genbruges på ordrebekræftelsen. | ✅ |
 | 4 | Hurtigt og enkelt | Højst 4 trin (FR-007); første ledige tidspunkt forvalgt. Danske fejlbeskeder med næste skridt. k6-scenarie med 22+ tx/min, p95 < 2 s, beskrevet i [research.md](../research.md#r7). | ✅ |
-| 5 | Data og priser | Pris beregnes i `takeaway.service` ud fra bekræftet gæstetype; `price`/`guestType` i request afvises af zod-skemaet (`strict()`). `timestamptz` i UTC, visning med `Europe/Copenhagen`. Felterne `source` og `is_test` på hver bestilling. Read-only view til Tableau. | ✅ |
+| 5 | Data og priser | Pris beregnes i `takeaway.service` ud fra medarbejderprisen (ændret 11/12); `price`/`guestType` i request afvises af zod-skemaet (`strict()`). `timestamptz` i UTC, visning med `Europe/Copenhagen`. Felterne `source` og `is_test` på hver bestilling. Read-only view til Tableau. | ✅ |
 | 6 | Tableau og før/efter | Takeaway kommer med i `reporting.v_sales` med `sales_type = 'takeaway'`. Importen afstemmer takeaway i september: 1.128 stk., 45.100 kr. (SC-007). Dashboardets fire visninger ændres ikke. | ✅ |
 | 7 | Sikkerhed og roller | Roller `guest`, `staff`, `admin`; 401/403 via fælles middleware; staff ser kun egne salgssteder (`staff_outlets`). Kun Nets' hostede betalingsside; ingen kortdata. Tabel over kort, Apple Pay og MobilePay i [research.md](../research.md#r2). | ✅ |
 | 8 | Lagdelt arkitektur | Expo-PWA → Express REST API → PostgreSQL. Seks selvstændige moduler som princip 8 kræver: `users`, `locations` (HUB'er og salgssteder), `catalog` (produkter og priser), `payments`, `takeaway` og `import`. Modulet `takeaway` har egne routes/services og bruger `payments` gennem `PaymentService`; ingen egen betalingsløsning. Kontrakt i [contracts/openapi-takeaway.yaml](./contracts/openapi-takeaway.yaml), flettes ind i `backend/openapi.yaml`. Fase 3 kan tilføjes som nye moduler. | ✅ |
@@ -124,7 +129,7 @@ backend/
 │   │   ├── payment-gateway/     # PaymentGateway-interface, NetsGateway, FakePaymentGateway
 │   │   └── pos/                 # PosImportAdapter (eksportfiler)
 │   ├── modules/
-│   │   ├── users/               # profil, login, gæstetype
+│   │   ├── users/               # profil, login, lejere
 │   │   ├── locations/           # hubs, outlets (HUB og salgssted er separate entiteter)
 │   │   ├── catalog/             # products, prices
 │   │   ├── payments/            # PaymentService, webhook

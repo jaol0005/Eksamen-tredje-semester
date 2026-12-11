@@ -33,10 +33,9 @@ docker compose up --build
 
 | Adresse | Hvad |
 |---|---|
-| http://localhost:8080 | Webappen (gæst, køkken, administration) |
+| http://localhost:8080 | Webappen (medarbejder, køkken, administration) |
 | http://localhost:8080/api/docs | Swagger UI (API-dokumentation og afprøvning) |
 | http://localhost:3000/api/health | Sundhedstjek for API'et |
-| http://localhost:8025 | Mailpit – her lander bekræftelsesmails til lejermail |
 
 Ved første opstart køres migrationer, og der oprettes testdata (`SEED_ON_START=true`).
 
@@ -46,13 +45,26 @@ Alle har adgangskoden `Madkastellet2026!` (kun testdata – findes i `backend/se
 
 | Mail | Rolle |
 |---|---|
-| `gaest.ekstern@madkastellet.test` | Gæst, ekstern pris (HUB1) |
-| `gaest.intern@klp.test` | Gæst, bekræftet intern (HUB2) |
-| `gaest.angivet@madkastellet.test` | Gæst, har angivet intern, ikke bekræftet (HUB3) |
+| `mette@klp.test` | Medarbejder hos KLP (HUB1) |
+| `ivan@klp.test` | Medarbejder hos KLP (HUB2) |
+| `anna@oerestad-raadgivning.test` | Medarbejder hos Ørestad Rådgivning (HUB3) |
 | `personale.hub1@madkastellet.test` (også hub2, hub3) | Køkkenpersonale for HUB'ens Kantinen |
 | `admin@madkastellet.test` | Administrator |
 
-Lejerdomæner i testdata: `klp.test` og `oerestad-raadgivning.test`.
+Lejerdomæner i testdata: `klp.test` og `oerestad-raadgivning.test`. Kun mails på et aktivt lejerdomæne
+kan oprette en profil. Eksterne gæster har ikke login: en medarbejder tager dem med som tilkøb, når der
+købes frokost (medarbejderpris 30,95 kr., gæstepris 60,95 kr. pr. gæst).
+
+Kører du på en database fra før 11/12, ligger de gamle testbrugere (`gaest.…`) der stadig. Start forfra
+med `docker compose down -v && docker compose up --build`, hvis du kun vil have de nye.
+
+### Ugens menu
+
+Menuen hentes fra en menukilde hver søndag for den kommende uge og vises under *Ugens menu* og som
+dagens ret ved *Køb frokost*. `MENU_SOURCE=fake` (standard) bruger faste testretter. Med
+`MENU_SOURCE=api` og `MENU_API_URL` hentes menuen over HTTP: `GET <MENU_API_URL>?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD`
+skal svare med JSON, enten en liste eller `{ "days": [...] }` med `{ "date", "title", "description" }`.
+Admin kan hente menuen igen under *Administration → Ugens menu*.
 
 ## Betaling: testgateway eller Nets
 
@@ -107,18 +119,17 @@ med `docker compose up -d api`. Åbn adressen i Safari på iPhonen, log ind som 
 
 ## Demoforløb
 
-1. **Frokost (fase 1):** Log ind som `gaest.ekstern@…` → *Køb frokost* → vælg salgssted →
-   *Fortsæt til betaling* → *Betal* → godkend → betalingsskærmen vises med "Testbetaling", dato,
-   ur med sekunder og dagens mønster. Rør skærmen for at se ringen.
+1. **Frokost (fase 1):** Log ind som `mette@klp.test` → *Køb frokost* → vælg salgssted → se dagens
+   ret → *Tag gæster med* (fx 2) → *Fortsæt til betaling* → *Betal* → godkend → betalingsskærmen
+   viser "Testbetaling", dato, ur med sekunder, "1 + 2 gæster", "gælder hele dagen" og dagens mønster.
+   Rør skærmen for at se ringen. Billetten kan vises igen hele dagen fra forsiden.
 2. **Takeaway (fase 2):** *Takeaway* → vælg retter → vælg tid → *Betal* → godkend →
    bekræftelsen viser T-nummeret og dagens mønster.
 3. **Køkken:** Log ind som `personale.hub1@…` på en tablet → bestillingen dukker op inden for
    10 sekunder → *Klar* → *Udleveret*. Gæsten ser status "Klar til afhentning".
-4. **Intern pris:** Log ind som `gaest.ekstern@…` → *Profil* → *Jeg arbejder hos en lejer* →
-   `eva@klp.test` → åbn mailen i Mailpit (http://localhost:8025) → linket bekræfter → frokost koster
-   nu 30,95 kr.
-5. **Administration:** Log ind som `admin@…` → ret en pris, deaktivér et salgssted, bekræft
-   `gaest.angivet@…` som intern, ret takeaway-tider.
+4. **Ugens menu:** *Ugens menu* → denne og næste uge, dagens ret er fremhævet.
+5. **Administration:** Log ind som `admin@…` → ret medarbejder- eller gæsteprisen, deaktivér et
+   salgssted, tilføj et lejerdomæne, hent ugens menu igen, ret takeaway-tider.
 
 De fulde valideringstrin står i `.specify/quickstart.md` (fase 1) og `.specify/quickstart2.md`
 (fase 2).

@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import { query } from '../../db/index.js';
 import { errors } from '../../middleware/errors.js';
 
-const USER_COLUMNS = `id, email, name, role, default_hub_id, declared_guest_type, confirmed_guest_type, guest_type_confirmed_by`;
+const USER_COLUMNS = `id, email, name, role, default_hub_id`;
 
 export function toUserDto(row) {
   return {
@@ -11,9 +11,6 @@ export function toUserDto(row) {
     name: row.name,
     role: row.role,
     defaultHubId: row.default_hub_id,
-    declaredGuestType: row.declared_guest_type,
-    confirmedGuestType: row.confirmed_guest_type,
-    guestTypeConfirmedBy: row.guest_type_confirmed_by,
   };
 }
 
@@ -25,8 +22,25 @@ async function assertActiveHub(hubId) {
     ]);
 }
 
-/** Ny profil er altid en gæst med ekstern gæstetype (FR-001, FR-003). */
+/**
+ * Kun medarbejdere hos en lejer kan oprette en profil: mailen skal ligge på et aktivt lejerdomæne.
+ * Eksterne gæster har ikke login; en medarbejder tager dem med som tilkøb (feedback 11/12).
+ */
+async function assertLesseeEmail(email) {
+  const domain = email.split('@').pop().toLowerCase();
+  const { rows } = await query(`SELECT 1 FROM lessee_domains d JOIN lessees l ON l.id = d.lessee_id WHERE d.domain = $1 AND l.active`, [
+    domain,
+  ]);
+  if (!rows[0])
+    throw errors.badRequest(
+      'Brug din arbejdsmail hos en af lejerne i huset. Gæster skal ikke have en profil – de tilføjes af en medarbejder.',
+      [{ field: 'email', message: 'Mailen ligger ikke på et lejerdomæne.' }],
+    );
+}
+
+/** Ny profil er en medarbejder (rollen guest) med standard-HUB (FR-001, FR-002). */
 export async function register({ email, password, name, defaultHubId }) {
+  await assertLesseeEmail(email);
   await assertActiveHub(defaultHubId);
   const hash = await bcrypt.hash(password, 10);
   try {
@@ -57,27 +71,13 @@ export async function getUser(id, client = null) {
   return rows[0];
 }
 
-/** Gæsten kan ændre navn, standard-HUB og sin angivne gæstetype – aldrig den bekræftede (FR-002, FR-003). */
-export async function updateMe(id, { name, defaultHubId, declaredGuestType }) {
+/** Brugeren kan ændre navn og standard-HUB (FR-002). */
+export async function updateMe(id, { name, defaultHubId }) {
   if (defaultHubId) await assertActiveHub(defaultHubId);
   const { rows } = await query(
-    `UPDATE users SET name = COALESCE($2, name), default_hub_id = COALESCE($3, default_hub_id),
-       declared_guest_type = COALESCE($4, declared_guest_type)
+    `UPDATE users SET name = COALESCE($2, name), default_hub_id = COALESCE($3, default_hub_id)
      WHERE id = $1 RETURNING ${USER_COLUMNS}`,
-    [id, name ?? null, defaultHubId ?? null, declaredGuestType ?? null],
+    [id, name ?? null, defaultHubId ?? null],
   );
   return rows[0];
-}
-
-export async function setConfirmedGuestType(userId, guestType, by, client = null) {
-  const runner = client ?? { query };
-  const { rows } = await runner.query(
-    `UPDATE users SET confirmed_guest_type = $2,
-       guest_type_confirmed_by = CASE WHEN $2 = 'internal' THEN $3 ELSE NULL END,
-       guest_type_confirmed_at = CASE WHEN $2 = 'internal' THEN now() ELSE NULL END,
-       declared_guest_type = CASE WHEN $2 = 'internal' THEN 'internal' ELSE declared_guest_type END
-     WHERE id = $1 RETURNING ${USER_COLUMNS}`,
-    [userId, guestType, by],
-  );
-  return rows[0] ?? null;
 }

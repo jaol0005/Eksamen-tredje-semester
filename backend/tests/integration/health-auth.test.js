@@ -27,17 +27,15 @@ describe('health og docs', () => {
 });
 
 describe('login og profil', () => {
-  it('registrering giver en ekstern gæst med standard-HUB', async () => {
+  it('registrering med lejermail giver en medarbejder med standard-HUB', async () => {
     const hubId = ctx.data.hubIds.HUB2;
     const res = await ctx
       .api()
       .post('/api/auth/register')
-      .send({ email: 'ny@example.com', password: 'hemmelig123', name: 'Ny Gæst', defaultHubId: hubId });
+      .send({ email: 'ny@klp.test', password: 'hemmelig123', name: 'Ny Medarbejder', defaultHubId: hubId });
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({
       role: 'guest',
-      confirmedGuestType: 'external',
-      declaredGuestType: 'external',
       defaultHubId: hubId,
     });
     expect(res.body.token).toBeTruthy();
@@ -48,15 +46,15 @@ describe('login og profil', () => {
     const res = await ctx
       .api()
       .post('/api/auth/register')
-      .send({ email: USERS.external, password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1 });
+      .send({ email: USERS.mette, password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1 });
     expect(res.status).toBe(409);
   });
 
-  it('registrering kan ikke sætte rolle eller gæstetype', async () => {
+  it('registrering kan ikke sætte rolle', async () => {
     const res = await ctx
       .api()
       .post('/api/auth/register')
-      .send({ email: 'x2@example.com', password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1, role: 'admin' });
+      .send({ email: 'x2@klp.test', password: 'hemmelig123', name: 'X', defaultHubId: ctx.data.hubIds.HUB1, role: 'admin' });
     expect(res.status).toBe(400);
     expect(res.body.details[0].field).toBe('role');
   });
@@ -72,9 +70,9 @@ describe('login og profil', () => {
   it('GET /api/me kræver login (401) og et gyldigt token', async () => {
     expect((await ctx.api().get('/api/me')).status).toBe(401);
     expect((await ctx.api().get('/api/me').set('Authorization', 'Bearer ugyldig')).status).toBe(401);
-    const me = await ctx.as(USERS.external).get('/api/me');
+    const me = await ctx.as(USERS.mette).get('/api/me');
     expect(me.status).toBe(200);
-    expect(me.body.email).toBe(USERS.external);
+    expect(me.body.email).toBe(USERS.mette);
   });
 
   it('GET /api/hubs viser HUB1–3 med fem salgssteder', async () => {
@@ -86,13 +84,13 @@ describe('login og profil', () => {
 
   it('GET /api/outlets?hubId= filtrerer og kræver login', async () => {
     expect((await ctx.api().get('/api/outlets')).status).toBe(401);
-    const res = await ctx.as(USERS.external).get(`/api/outlets?hubId=${ctx.data.hubIds.HUB1}`);
+    const res = await ctx.as(USERS.mette).get(`/api/outlets?hubId=${ctx.data.hubIds.HUB1}`);
     expect(res.body).toHaveLength(3);
   });
 
   it('admin-endpoints: 401 uden login, 403 for gæst og personale', async () => {
     expect((await ctx.api().get('/api/admin/products')).status).toBe(401);
-    expect((await ctx.as(USERS.external).get('/api/admin/products')).status).toBe(403);
+    expect((await ctx.as(USERS.mette).get('/api/admin/products')).status).toBe(403);
     expect((await ctx.as(USERS.staff1).get('/api/admin/products')).status).toBe(403);
     expect((await ctx.as(USERS.admin).get('/api/admin/products')).status).toBe(200);
   });

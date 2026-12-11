@@ -1,4 +1,5 @@
-// Opret profil med navn, mail, adgangskode og standard-HUB (FR-001, FR-002). Nye brugere er eksterne gæster.
+// Opret profil med navn, arbejdsmail, adgangskode og standard-HUB (FR-001, FR-002). Kun medarbejdere hos en
+// lejer har login; eksterne gæster tilføjes af en medarbejder, når der købes frokost (feedback 11/12).
 import React, { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { useAuth } from '../src/auth/AuthContext';
@@ -38,11 +39,13 @@ export default function RegisterScreen() {
 
   return (
     <Screen>
-      <Title sub="Du oprettes som ekstern gæst. Arbejder du hos en lejer, kan du bekræfte det bagefter under Profil.">Opret profil</Title>
+      <Title sub="For medarbejdere hos lejerne i huset. Skal du have en gæst med, tilføjer du gæsten, når du køber frokost.">
+        Opret profil
+      </Title>
       <Card>
         <Field label="Navn" value={name} onChangeText={setName} autoComplete="name" />
         <Field
-          label="Mail"
+          label="Arbejdsmail"
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"

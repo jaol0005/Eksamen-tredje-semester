@@ -5,7 +5,7 @@ import { migrate } from './db/migrate.js';
 import { logger } from './lib/logger.js';
 import { createApp } from './app.js';
 import { createGateway } from './adapters/payment-gateway/index.js';
-import { SmtpMailSender } from './adapters/mail/MailSender.js';
+import { createMenuSource } from './adapters/menu-source/index.js';
 import { startPaymentExpiryJob } from './modules/payments/expiry-job.js';
 import { seed } from '../seed/index.js';
 import { withTransaction } from './db/index.js';
@@ -31,12 +31,13 @@ async function main() {
   await ensureTableauReader(cfg);
 
   const gateway = createGateway(cfg);
-  const mailSender = new SmtpMailSender({ smtpUrl: cfg.SMTP_URL, from: cfg.MAIL_FROM });
-  const { app, paymentService, modules } = createApp({ cfg, gateway, mailSender });
+  const menuSource = createMenuSource(cfg);
+  const { app, paymentService, modules } = createApp({ cfg, gateway, menuSource });
 
   if (cfg.RUN_JOBS) {
     startPaymentExpiryJob(paymentService);
     modules.takeaway.startJobs?.();
+    modules.menu.startJobs();
   }
 
   app.listen(cfg.PORT, () => {

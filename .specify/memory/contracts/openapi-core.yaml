@@ -7,6 +7,8 @@ info:
     Takeaway-endpoints står i openapi-takeaway.yaml. Begge flettes ind i backend/openapi.yaml.
     Alle beløb er heltal i øre. Alle tidspunkter er ISO 8601 i UTC; datoer (serviceDate) er dansk dato.
     Fejl har altid formatet Error med en dansk message.
+
+    Opdateret 11/12-2026 efter feedback fra Martine: alle med login er medarbejdere hos en lejer og betaler medarbejderprisen; eksterne gæster har ikke login, men tilføjes som tilkøb til medarbejderens frokost. Ugens menu er tilføjet.
 servers:
   - url: /api
 security:
@@ -20,22 +22,23 @@ tags:
   - name: payments
   - name: admin
   - name: health
+  - name: menu
 
 paths:
   /health:
     get:
-      tags: [health]
+      tags: [ health ]
       security: []
       summary: Healthcheck for Docker
       responses:
-        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [ok] }, db: { type: string, enum: [ok] } } } } } }
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [ ok ] }, db: { type: string, enum: [ ok ] } } } } } }
         '503': { $ref: '#/components/responses/Error' }
 
   /auth/register:
     post:
-      tags: [auth]
+      tags: [ auth ]
       security: []
-      summary: Opret gæsteprofil (FR-001, FR-002)
+      summary: Opret medarbejderprofil med mail på et aktivt lejerdomæne (FR-001, FR-002)
       requestBody:
         required: true
         content:
@@ -43,7 +46,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [email, password, name, defaultHubId]
+              required: [ email, password, name, defaultHubId ]
               properties:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 8 }
@@ -53,10 +56,11 @@ paths:
         '201': { description: Oprettet, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
         '400': { $ref: '#/components/responses/Error' }
         '409': { description: Mailadressen er i brug, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+      description: Mails uden for lejernes domæner giver 400. Eksterne gæster har ikke en profil.
 
   /auth/login:
     post:
-      tags: [auth]
+      tags: [ auth ]
       security: []
       summary: Log ind (FR-001)
       requestBody:
@@ -66,7 +70,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [email, password]
+              required: [ email, password ]
               properties:
                 email: { type: string, format: email }
                 password: { type: string }
@@ -77,15 +81,15 @@ paths:
 
   /me:
     get:
-      tags: [me]
+      tags: [ me ]
       summary: Egen profil
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     patch:
-      tags: [me]
-      summary: Skift standard-HUB eller angiv gæstetype (FR-002, FR-003)
-      description: confirmedGuestType kan ikke sættes her; ukendte felter giver 400.
+      tags: [ me ]
+      summary: Skift navn eller standard-HUB (FR-002)
+      description: Ukendte felter giver 400.
       requestBody:
         required: true
         content:
@@ -96,57 +100,15 @@ paths:
               properties:
                 name: { type: string }
                 defaultHubId: { type: string, format: uuid }
-                declaredGuestType: { $ref: '#/components/schemas/GuestType' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /me/guest-type/email-verification:
-    post:
-      tags: [me]
-      summary: Send verificeringslink til en lejermail (FR-003)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-      responses:
-        '202': { description: Mail sendt }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { description: Domænet tilhører ikke en lejer, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-
-  /me/guest-type/email-verification/confirm:
-    post:
-      tags: [me]
-      summary: Bekræft lejermail med engangslink → intern gæstetype (FR-003)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [token]
-              properties:
-                token: { type: string }
-      responses:
-        '200': { description: Bekræftet, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '410': { description: Linket er udløbet eller brugt, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-
   /hubs:
     get:
-      tags: [locations]
+      tags: [ locations ]
       security: []
       summary: Aktive HUB'er med salgssteder (FR-002)
       responses:
@@ -158,7 +120,7 @@ paths:
 
   /outlets:
     get:
-      tags: [locations]
+      tags: [ locations ]
       summary: Aktive salgssteder, evt. filtreret på HUB
       parameters:
         - { name: hubId, in: query, schema: { type: string, format: uuid } }
@@ -168,18 +130,18 @@ paths:
 
   /products:
     get:
-      tags: [catalog]
+      tags: [ catalog ]
       summary: Aktive produkter med pris for den bekræftede gæstetype
       parameters:
-        - { name: kind, in: query, schema: { type: string, enum: [lunch, takeaway] } }
+        - { name: kind, in: query, schema: { type: string, enum: [ lunch, takeaway ] } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ProductWithPrice' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /lunch/menu:
     get:
-      tags: [lunch]
-      summary: Frokost på et salgssted med serverberegnet pris (US1 trin 1)
+      tags: [ lunch ]
+      summary: Frokost på et salgssted med medarbejderpris, gæstepris og dagens ret (US1 trin 1)
       parameters:
         - { name: outletId, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -190,9 +152,24 @@ paths:
               schema:
                 type: object
                 properties:
-                  outlet: { $ref: '#/components/schemas/Outlet' }
-                  guestType: { $ref: '#/components/schemas/GuestType' }
-                  items: { type: array, items: { $ref: '#/components/schemas/ProductWithPrice' } }
+                  outlet:
+                    $ref: "#/components/schemas/Outlet"
+                  todaysMenu:
+                    oneOf:
+                      - type: object
+                        properties:
+                          title:
+                            type: string
+                          description:
+                            type: string
+                      - type: "null"
+                  maxGuests:
+                    type: integer
+                    example: 5
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LunchMenuItem"
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -200,12 +177,10 @@ paths:
 
   /lunch/purchases:
     post:
-      tags: [lunch]
-      summary: Start køb af én frokost (FR-005, US1 trin 2)
+      tags: [ lunch ]
+      summary: Start køb af frokost til medarbejderen og eventuelle gæster (FR-005, US1 trin 2)
       description: |
-        Prisen beregnes af serveren ud fra den bekræftede gæstetype. price, amount og guestType
-        giver 400. Har gæsten en afventende frokostbetaling fra de sidste 15 minutter til samme
-        salgssted, returneres den (200) i stedet for en ny (201).
+        Prisen beregnes af serveren: medarbejderpris + guestCount × gæstepris. price, amount og guestType giver 400. Har medarbejderen en afventende frokostbetaling fra de sidste 15 minutter til samme salgssted, frokost og antal gæster, returneres den (200) i stedet for en ny (201).
       requestBody:
         required: true
         content:
@@ -213,11 +188,17 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [outletId, productId, method]
+              required: [ outletId, productId, method ]
               properties:
                 outletId: { type: string, format: uuid }
                 productId: { type: string, format: uuid }
                 method: { $ref: '#/components/schemas/PaymentMethod' }
+                guestCount:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                  default: 0
+                  description: Antal eksterne gæster, medarbejderen betaler for
       responses:
         '201': { description: Oprettet, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseStarted' } } } }
         '200': { description: Eksisterende afventende betaling, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseStarted' } } } }
@@ -231,7 +212,7 @@ paths:
 
   /lunch/purchases/mine:
     get:
-      tags: [lunch]
+      tags: [ lunch ]
       summary: Gæstens egne køb, nyeste først (FR-016)
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Purchase' } } } } }
@@ -242,7 +223,7 @@ paths:
     parameters:
       - { name: purchaseId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
-      tags: [lunch]
+      tags: [ lunch ]
       summary: Status på et køb (pollet efter tilbagevenden; målt med k6, FR-020)
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Purchase' } } } }
@@ -253,7 +234,7 @@ paths:
     parameters:
       - { name: purchaseId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
-      tags: [lunch]
+      tags: [ lunch ]
       summary: Bed backenden verificere betalingen hos Nets (FR-007)
       description: Klienten kan ikke selv melde betalingen gennemført; kaldet udløser kun PaymentService.verify().
       responses:
@@ -265,7 +246,7 @@ paths:
     parameters:
       - { name: purchaseId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
-      tags: [lunch]
+      tags: [ lunch ]
       summary: Data til betalingsskærmen (FR-013–FR-016)
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Receipt' } } } }
@@ -276,7 +257,7 @@ paths:
 
   /payments/webhooks/nets:
     post:
-      tags: [payments]
+      tags: [ payments ]
       security: []
       summary: Signal fra Nets; udløser kun verify() (C2)
       parameters:
@@ -290,14 +271,14 @@ paths:
 
   /admin/hubs:
     get:
-      tags: [admin]
+      tags: [ admin ]
       summary: Alle HUB'er og salgssteder inkl. deaktiverede (FR-021)
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Hub' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
-      tags: [admin]
+      tags: [ admin ]
       summary: Opret HUB (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HubInput' } } } }
       responses:
@@ -308,7 +289,7 @@ paths:
   /admin/hubs/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
-      tags: [admin]
+      tags: [ admin ]
       summary: Ændr eller deaktivér HUB (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HubInput' } } } }
       responses:
@@ -319,7 +300,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /admin/outlets:
     post:
-      tags: [admin]
+      tags: [ admin ]
       summary: Opret salgssted (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OutletInput' } } } }
       responses:
@@ -330,7 +311,7 @@ paths:
   /admin/outlets/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
-      tags: [admin]
+      tags: [ admin ]
       summary: Ændr eller deaktivér salgssted (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OutletInput' } } } }
       responses:
@@ -341,14 +322,14 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /admin/products:
     get:
-      tags: [admin]
+      tags: [ admin ]
       summary: Alle produkter inkl. inaktive og priser
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ProductAdmin' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
-      tags: [admin]
+      tags: [ admin ]
       summary: Opret produkt (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
       responses:
@@ -359,7 +340,7 @@ paths:
   /admin/products/{productId}:
     parameters: [ { name: productId, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
-      tags: [admin]
+      tags: [ admin ]
       summary: Ændr eller deaktivér produkt (FR-021)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
       responses:
@@ -370,7 +351,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /admin/prices:
     post:
-      tags: [admin]
+      tags: [ admin ]
       summary: Ny pris for produkt og gæstetype; afslutter den gældende pris (FR-021)
       description: Ændrer aldrig beløbet på gennemførte betalinger.
       requestBody:
@@ -380,7 +361,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [productId, guestType, amountOre]
+              required: [ productId, guestType, amountOre ]
               properties:
                 productId: { type: string, format: uuid }
                 guestType: { $ref: '#/components/schemas/GuestType' }
@@ -393,14 +374,14 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /admin/lessees:
     get:
-      tags: [admin]
+      tags: [ admin ]
       summary: Lejere og maildomæner
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Lessee' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
-      tags: [admin]
+      tags: [ admin ]
       summary: Opret lejer med maildomæner (FR-003)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LesseeInput' } } } }
       responses:
@@ -412,7 +393,7 @@ paths:
   /admin/lessees/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
-      tags: [admin]
+      tags: [ admin ]
       summary: Ændr lejer, domæner eller deaktivér
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LesseeInput' } } } }
       responses:
@@ -421,38 +402,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /admin/users:
+  /menu/week:
     get:
-      tags: [admin]
-      summary: Brugere, fx dem der har angivet intern uden bekræftelse (FR-022)
+      tags:
+        - menu
+      summary: Ugens menu (mandag–fredag). Hentes fra menu-API’et hver søndag
       parameters:
-        - { name: pendingGuestType, in: query, schema: { type: boolean } }
-        - { name: q, in: query, schema: { type: string } }
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: En dag i ugen; standard er i dag
       responses:
-        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/User' } } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /admin/users/{id}/guest-type:
-    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuWeek"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/menu/refresh:
     post:
-      tags: [admin]
-      summary: Bekræft eller fjern intern gæstetype (FR-022)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [confirmedGuestType]
-              properties:
-                confirmedGuestType: { $ref: '#/components/schemas/GuestType' }
+      tags:
+        - admin
+        - menu
+      summary: Hent denne og næste uges menu fra menu-API’et nu
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        "200":
+          description: Menuen er hentet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  thisWeek:
+                    $ref: "#/components/schemas/MenuWeek"
+                  nextWeek:
+                    $ref: "#/components/schemas/MenuWeek"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: Menu-API’et svarede ikke
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
 components:
   securitySchemes:
@@ -467,16 +468,16 @@ components:
   schemas:
     Error:
       type: object
-      required: [code, message]
+      required: [ code, message ]
       properties:
         code: { type: string, example: PAYMENT_DECLINED }
         message: { type: string, example: Betalingen blev afvist. Prøv igen eller vælg en anden betalingsmetode. }
         details: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
-    GuestType: { type: string, enum: [internal, external] }
-    Role: { type: string, enum: [guest, staff, admin] }
-    PaymentMethod: { type: string, enum: [card, apple_pay, mobilepay] }
-    PaymentStatus: { type: string, enum: [pending, confirmed, failed] }
-    FailureReason: { type: string, enum: [declined, cancelled, expired, amount_mismatch] }
+    GuestType: { type: string, enum: [ internal, external ], description: "Pristype: internal = medarbejderpris, external = gæstepris for en gæst, som en medarbejder tager med." }
+    Role: { type: string, enum: [ guest, staff, admin ] }
+    PaymentMethod: { type: string, enum: [ card, apple_pay, mobilepay ] }
+    PaymentStatus: { type: string, enum: [ pending, confirmed, failed ] }
+    FailureReason: { type: string, enum: [ declined, cancelled, expired, amount_mismatch ] }
     AuthResult:
       type: object
       properties:
@@ -489,10 +490,7 @@ components:
         email: { type: string }
         name: { type: string }
         role: { $ref: '#/components/schemas/Role' }
-        defaultHubId: { type: [string, 'null'], format: uuid }
-        declaredGuestType: { $ref: '#/components/schemas/GuestType' }
-        confirmedGuestType: { $ref: '#/components/schemas/GuestType' }
-        guestTypeConfirmedBy: { type: [string, 'null'], enum: [email, admin, null] }
+        defaultHubId: { type: [ string, 'null' ], format: uuid }
     Hub:
       type: object
       properties:
@@ -527,15 +525,15 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [lunch, takeaway] }
+        kind: { type: string, enum: [ lunch, takeaway ] }
         name: { type: string, example: Frokost }
         description: { type: string }
-        priceOre: { type: integer, example: 6190 }
+        priceOre: { type: integer, example: 3095, description: Medarbejderprisen }
     ProductInput:
       type: object
       additionalProperties: false
       properties:
-        kind: { type: string, enum: [lunch, takeaway] }
+        kind: { type: string, enum: [ lunch, takeaway ] }
         name: { type: string }
         description: { type: string }
         active: { type: boolean }
@@ -547,7 +545,7 @@ components:
         guestType: { $ref: '#/components/schemas/GuestType' }
         amountOre: { type: integer }
         validFrom: { type: string, format: date-time }
-        validTo: { type: [string, 'null'], format: date-time }
+        validTo: { type: [ string, 'null' ], format: date-time }
     ProductAdmin:
       allOf:
         - $ref: '#/components/schemas/ProductWithPrice'
@@ -585,16 +583,24 @@ components:
         outlet: { type: string }
         productName: { type: string }
         amountOre: { type: integer }
-        guestType: { $ref: '#/components/schemas/GuestType' }
         method: { $ref: '#/components/schemas/PaymentMethod' }
         methodSimulated: { type: boolean }
         status: { $ref: '#/components/schemas/PaymentStatus' }
         failureReason: { oneOf: [ { $ref: '#/components/schemas/FailureReason' }, { type: 'null' } ] }
         isTest: { type: boolean, const: true }
         createdAt: { type: string, format: date-time }
-        confirmedAt: { type: [string, 'null'], format: date-time }
-        canShowReceipt: { type: boolean, description: true kun for bekræftede køb fra i dag (dansk tid) }
-        checkoutUrl: { type: [string, 'null'], description: Nets' betalingsside, mens købet afventer betaling }
+        confirmedAt: { type: [ string, 'null' ], format: date-time }
+        canShowReceipt: { type: boolean, description: true for bekræftede køb fra i dag (dansk tid); billetten gælder hele dagen }
+        checkoutUrl: { type: [ string, 'null' ], description: Nets' betalingsside, mens købet afventer betaling }
+        guestCount:
+          type: integer
+          minimum: 0
+          maximum: 5
+        guestUnitPriceOre:
+          type:
+            - integer
+            - "null"
+          description: Pris pr. gæst; null uden gæster
     Receipt:
       type: object
       properties:
@@ -613,3 +619,60 @@ components:
             colors: { type: array, items: { type: string, example: '#1B5E20' }, minItems: 3, maxItems: 3 }
             symbol: { type: string, example: leaf }
             patternSeed: { type: integer }
+        guestCount:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: Gæster ud over medarbejderen
+        validAllDay:
+          type: boolean
+          const: true
+          description: Billetten gælder hele købsdagen og kan vises flere gange
+    LunchMenuItem:
+      allOf:
+        - $ref: "#/components/schemas/ProductWithPrice"
+        - type: object
+          properties:
+            guestPriceOre:
+              type:
+                - integer
+                - "null"
+              example: 6095
+              description: Pris pr. gæst, som medarbejderen tager med
+    MenuDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        weekday:
+          type: string
+          example: mandag
+        title:
+          type: string
+          example: Stegt flæsk med persillesovs
+        description:
+          type: string
+    MenuWeek:
+      type: object
+      properties:
+        weekStart:
+          type: string
+          format: date
+          description: Mandag
+        weekEnd:
+          type: string
+          format: date
+          description: Søndag
+        fetchedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        unavailable:
+          type: boolean
+          description: true, hvis menuen ikke kunne hentes fra menu-API’et
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuDay"

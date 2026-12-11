@@ -1,10 +1,19 @@
-// Frokost for gæsten (fase 1 T031, T040; FR-005–FR-008, FR-013, FR-016, FR-030).
+// Frokost for medarbejderen (fase 1 T031, T040; FR-005–FR-008, FR-013, FR-016, FR-030).
+// guestCount: eksterne gæster, som medarbejderen betaler for (feedback 11/12).
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
+import { MAX_GUESTS } from './lunch.service.js';
 
-const purchaseBody = z.object({ outletId: z.uuid(), productId: z.uuid(), method: z.enum(['card', 'apple_pay', 'mobilepay']) }).strict();
+const purchaseBody = z
+  .object({
+    outletId: z.uuid(),
+    productId: z.uuid(),
+    method: z.enum(['card', 'apple_pay', 'mobilepay']),
+    guestCount: z.number().int().min(0).max(MAX_GUESTS).default(0),
+  })
+  .strict();
 const params = z.object({ purchaseId: z.uuid() }).strict();
 
 export function lunchGuestRoutes(svc) {

@@ -6,7 +6,7 @@ import { errors } from './errors.js';
 function danishMessage(issue) {
   switch (issue.code) {
     case 'unrecognized_keys':
-      return `Feltet ${issue.keys.join(', ')} er ikke tilladt. Prisen og gæstetypen beregnes af systemet.`;
+      return `Feltet ${issue.keys.join(', ')} er ikke tilladt. Prisen beregnes af systemet.`;
     case 'invalid_type':
       return issue.input === undefined ? 'Feltet skal udfyldes.' : 'Feltet har en forkert type.';
     case 'too_small':

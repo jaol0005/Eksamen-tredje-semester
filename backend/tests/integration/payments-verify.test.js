@@ -12,7 +12,7 @@ let hookBehaviour;
 async function newPayment(amountOre = 6190) {
   const payment = await withTransaction((client) =>
     service.createPending(client, {
-      userId: ctx.data.userIds['gaest.ekstern@madkastellet.test'],
+      userId: ctx.data.userIds['mette@klp.test'],
       outletId: ctx.data.outletIds['HUB1/Kantinen'],
       purpose: 'lunch',
       guestType: 'external',

@@ -22,6 +22,10 @@ const schema = z.object({
   SMTP_URL: z.string().default('smtp://mail:1025'),
   MAIL_FROM: z.string().default('Madkastellet <no-reply@madkastellet.test>'),
   TABLEAU_READER_PASSWORD: z.string().optional(),
+  // Ugens menu: 'fake' bruger faste testretter, 'api' henter fra MENU_API_URL hver søndag.
+  MENU_SOURCE: z.enum(['fake', 'api']).default('fake'),
+  MENU_API_URL: z.string().url().optional(),
+  MENU_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   RUN_JOBS: z
     .enum(['true', 'false'])
     .default('true')
@@ -42,6 +46,9 @@ export function loadConfig(env = process.env) {
   const cfg = parsed.data;
   if (cfg.PAYMENT_GATEWAY === 'nets' && !cfg.NETS_SECRET_KEY) {
     throw new Error('Ugyldig konfiguration: NETS_SECRET_KEY mangler, når PAYMENT_GATEWAY=nets');
+  }
+  if (cfg.MENU_SOURCE === 'api' && !cfg.MENU_API_URL) {
+    throw new Error('Ugyldig konfiguration: MENU_API_URL mangler, når MENU_SOURCE=api');
   }
   cfg.PUBLIC_API_URL ??= `${cfg.PUBLIC_WEB_URL.replace(/\/$/, '')}/api`;
   return Object.freeze(cfg);

@@ -16,7 +16,7 @@ const outlet = () => ctx.data.outletIds['HUB2/Kantinen'];
 
 describe('GET /api/takeaway/slots', () => {
   it('giver intervaller á 15 min fra 15.00 til 16.45 i UTC', async () => {
-    const res = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`);
+    const res = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`);
     expect(res.status).toBe(200);
     expect(res.body.cutoffPassed).toBe(false);
     expect(res.body.slots[0]).toBe('2026-12-14T14:00:00.000Z');
@@ -26,36 +26,36 @@ describe('GET /api/takeaway/slots', () => {
 
   it('efter fristen kl. 14.00 er der ingen tider i dag, men i morgen', async () => {
     freezeTime(new Date('2026-12-14T13:05:00Z')); // 14.05 dansk tid
-    const today = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`);
+    const today = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`);
     expect(today.body).toMatchObject({ cutoffPassed: true, slots: [] });
-    const tomorrow = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-15`);
+    const tomorrow = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-15`);
     expect(tomorrow.body.slots).toHaveLength(8);
   });
 
   it('lukkede dage og dage uden for horisonten har ingen tider', async () => {
-    const saturday = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-19`);
+    const saturday = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-19`);
     expect(saturday.body.slots).toEqual([]);
     // 5 åbningsdage efter mandag 14/12 er tirsdag–mandag 21/12; tirsdag 22/12 er for langt fremme
-    const inside = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-21`);
+    const inside = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-21`);
     expect(inside.body.slots).toHaveLength(8);
-    const outside = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-22`);
+    const outside = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-22`);
     expect(outside.body.slots).toEqual([]);
   });
 
   it('sommertid: kl. 15.00 i september er 13.00 UTC', async () => {
     freezeTime(new Date('2026-09-14T08:00:00Z'));
-    const res = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-09-14`);
+    const res = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-09-14`);
     expect(res.body.slots[0]).toBe('2026-09-14T13:00:00.000Z');
   });
 
   it('ugyldig dato giver 400', async () => {
-    const res = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=14-12-2026`);
+    const res = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=14-12-2026`);
     expect(res.status).toBe(400);
   });
 });
 
 describe('validering af pickupAt ved bestilling', () => {
-  const post = (body) => ctx.as(USERS.external).post('/api/takeaway/orders').send(orderBody(ctx, body));
+  const post = (body) => ctx.as(USERS.mette).post('/api/takeaway/orders').send(orderBody(ctx, body));
 
   it('et tidspunkt, der ikke er et interval, giver 400', async () => {
     const res = await post({ pickupAt: '2026-12-14T14:07:00.000Z' });
@@ -70,7 +70,7 @@ describe('validering af pickupAt ved bestilling', () => {
     const res = await post({ pickupAt: '2026-12-14T14:30:00.000Z' });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('PICKUP_TIME_PASSED');
-    const slots = await ctx.as(USERS.external).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`);
+    const slots = await ctx.as(USERS.mette).get(`/api/takeaway/slots?outletId=${outlet()}&date=2026-12-14`);
     expect(slots.body.slots[0]).toBe('2026-12-14T14:45:00.000Z');
   });
 

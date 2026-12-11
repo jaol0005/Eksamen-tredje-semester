@@ -1,18 +1,14 @@
-// Profil: standard-HUB og intern gæst via mail hos en lejer (FR-002, FR-003, FR-031).
+// Profil: standard-HUB (FR-002, FR-031). Gæstetyper er fjernet efter feedback 11/12.
 import React, { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../src/api/client';
 import type { Hub, User } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Badge, Button, Card, Choice, Field, H2, Loading, Notice, P, Row, Screen, Title } from '../../src/ui';
+import { Card, Choice, H2, Loading, Notice, P, Screen, Title } from '../../src/ui';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
   const [hubs, setHubs] = useState<Hub[]>();
   const [hubMsg, setHubMsg] = useState<{ tone: 'success' | 'error'; text: string }>();
-  const [showInternal, setShowInternal] = useState(false);
-  const [workEmail, setWorkEmail] = useState('');
-  const [mailMsg, setMailMsg] = useState<{ tone: 'success' | 'error'; text: string }>();
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api<Hub[]>('/hubs')
@@ -32,28 +28,6 @@ export default function Profile() {
     }
   };
 
-  const requestLink = async () => {
-    setBusy(true);
-    setMailMsg(undefined);
-    try {
-      // Markér, at gæsten mener at være intern; prisen ændres først, når linket er bekræftet.
-      if (user.declaredGuestType !== 'internal')
-        setUser(await api<User>('/me', { method: 'PATCH', body: { declaredGuestType: 'internal' } }));
-      const res = await api<{ message: string }>('/me/guest-type/email-verification', {
-        method: 'POST',
-        body: { email: workEmail.trim() },
-      });
-      setMailMsg({ tone: 'success', text: res.message });
-    } catch (e) {
-      setMailMsg({ tone: 'error', text: errorMessage(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmedInternal = user.confirmedGuestType === 'internal';
-  const pending = user.declaredGuestType === 'internal' && !confirmedInternal;
-
   return (
     <Screen>
       <Title sub={user.email}>{user.name}</Title>
@@ -70,47 +44,6 @@ export default function Profile() {
           <Loading />
         )}
         {hubMsg ? <Notice tone={hubMsg.tone}>{hubMsg.text}</Notice> : null}
-      </Card>
-      <Card>
-        <H2>Gæstetype</H2>
-        <Row>
-          {confirmedInternal ? (
-            <Badge
-              label={user.guestTypeConfirmedBy === 'admin' ? 'Intern – bekræftet af administrator' : 'Intern bekræftet'}
-              tone="success"
-            />
-          ) : pending ? (
-            <Badge label="Afventer bekræftelse" tone="warning" />
-          ) : (
-            <Badge label="Ekstern gæst" tone="neutral" />
-          )}
-        </Row>
-        {confirmedInternal ? (
-          <P muted>Du betaler intern pris.</P>
-        ) : (
-          <>
-            <P muted>
-              Arbejder du hos en af lejerne i huset, betaler du intern pris. Bekræft det med din arbejdsmail – vi sender et link, der virker
-              i 24 timer.
-            </P>
-            {showInternal || pending ? (
-              <>
-                <Field
-                  label="Arbejdsmail"
-                  value={workEmail}
-                  onChangeText={setWorkEmail}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  inputMode="email"
-                />
-                <Button title="Send bekræftelseslink" onPress={requestLink} loading={busy} disabled={!workEmail.includes('@')} />
-              </>
-            ) : (
-              <Button title="Jeg arbejder hos en lejer" variant="secondary" onPress={() => setShowInternal(true)} />
-            )}
-            {mailMsg ? <Notice tone={mailMsg.tone}>{mailMsg.text}</Notice> : null}
-          </>
-        )}
       </Card>
     </Screen>
   );

@@ -8,7 +8,7 @@ import { Button, Card, Field, Notice, P, Screen, Title } from '../src/ui';
 export default function LoginScreen() {
   const { user, loading, login } = useAuth();
   const { next } = useLocalSearchParams<{ next?: string }>();
-  // Kun interne stier (fx linket fra bekræftelsesmailen), aldrig andre domæner.
+  // Kun stier i appen, aldrig andre domæner.
   const safeNext = typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { createLunchService } from './lunch.service.js';
 import { lunchGuestRoutes } from './guest.routes.js';
 
-export function lunchModule({ paymentService }) {
-  const service = createLunchService({ paymentService });
+export function lunchModule({ paymentService, menuService }) {
+  const service = createLunchService({ paymentService, menuService });
   return { service, routes: lunchGuestRoutes(service), adminRoutes: Router() };
 }

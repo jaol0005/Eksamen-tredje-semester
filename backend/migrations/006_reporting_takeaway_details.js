@@ -12,7 +12,7 @@ const STATUS_LABEL = (col) => `CASE ${col}
            WHEN 'not_collected' THEN 'Ikke afhentet'
            ELSE 'Ukendt' END`;
 
-const V_SALES = `
+export const V_SALES = `
   CREATE OR REPLACE VIEW reporting.v_sales AS
   SELECT 'App'::text AS source,
          p.is_test,

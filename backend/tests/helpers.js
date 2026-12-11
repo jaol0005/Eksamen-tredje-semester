@@ -1,19 +1,19 @@
-// Fælles testopsætning: app med FakePaymentGateway og MemoryMailSender mod testdatabasen.
+// Fælles testopsætning: app med FakePaymentGateway og FakeMenuSource mod testdatabasen.
 import request from 'supertest';
 import { createPool, setPool, db, closeDb } from '../src/db/index.js';
 import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/app.js';
 import { FakePaymentGateway } from '../src/adapters/payment-gateway/FakePaymentGateway.js';
-import { MemoryMailSender } from '../src/adapters/mail/MailSender.js';
 import { seed, TEST_PASSWORD, TEST_USERS } from '../seed/index.js';
 import { signToken } from '../src/middleware/auth.js';
 
 export { TEST_PASSWORD, TEST_USERS };
 
+// Medarbejdere hos lejerne (rollen guest). Eksterne gæster har ikke login (feedback 11/12).
 export const USERS = {
-  external: 'gaest.ekstern@madkastellet.test',
-  internal: 'gaest.intern@klp.test',
-  declared: 'gaest.angivet@madkastellet.test',
+  mette: 'mette@klp.test',
+  ivan: 'ivan@klp.test',
+  anna: 'anna@oerestad-raadgivning.test',
   staff1: 'personale.hub1@madkastellet.test',
   staff2: 'personale.hub2@madkastellet.test',
   admin: 'admin@madkastellet.test',
@@ -29,13 +29,11 @@ export function createTestContext(overrides = {}) {
     }),
   );
   const gateway = new FakePaymentGateway();
-  const mailSender = new MemoryMailSender();
-  const { app, paymentService, modules } = createApp({ cfg, gateway, mailSender });
-  const ctx = { cfg, app, gateway, mailSender, paymentService, modules, data: null };
+  const { app, paymentService, modules } = createApp({ cfg, gateway });
+  const ctx = { cfg, app, gateway, paymentService, modules, data: null };
 
   ctx.reset = async () => {
     gateway.reset();
-    mailSender.sent = [];
     const client = await db().connect();
     try {
       const { rows } = await client.query(

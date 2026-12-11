@@ -1,4 +1,4 @@
-// Lejere og deres maildomæner. Gæster med mail på et aktivt domæne kan bekræfte sig som interne (FR-003, FR-023).
+// Lejere og deres maildomæner. Kun mails på et aktivt lejerdomæne kan oprette en profil (FR-023, feedback 11/12).
 import React, { useState } from 'react';
 import { api } from '../../src/api/client';
 import type { Lessee } from '../../src/api/types';
@@ -55,7 +55,9 @@ export default function AdminLessees() {
 
   return (
     <Screen wide>
-      <Title sub="Skriv domæner adskilt af komma, fx firma.dk, firma.com">Lejere</Title>
+      <Title sub="Kun mails på et aktivt lejerdomæne kan oprette en profil. Skriv domæner adskilt af komma, fx firma.dk, firma.com">
+        Lejere
+      </Title>
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <Notice tone="error">{error}</Notice>
       {!lessees && !error ? <Loading /> : null}

@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
-import { getUser } from '../users/users.service.js';
 import * as svc from './catalog.service.js';
 
 const kind = z.enum(['lunch', 'takeaway']);
@@ -12,10 +11,10 @@ const productInput = z
 
 export function catalogRoutes() {
   const r = Router();
-  r.get('/products', authenticate, validate({ query: z.object({ kind: kind.optional() }).strict() }), async (req, res) => {
-    const user = await getUser(req.user.id);
-    res.json(await svc.listProducts({ kind: req.valid.query.kind, guestType: user.confirmed_guest_type }));
-  });
+  // Alle med login er medarbejdere og ser medarbejderprisen (feedback 11/12).
+  r.get('/products', authenticate, validate({ query: z.object({ kind: kind.optional() }).strict() }), async (req, res) =>
+    res.json(await svc.listProducts({ kind: req.valid.query.kind, guestType: 'internal' })),
+  );
   return r;
 }
 

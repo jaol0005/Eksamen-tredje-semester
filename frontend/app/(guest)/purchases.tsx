@@ -34,13 +34,16 @@ export default function Purchases() {
               {p.isTest ? <Badge label="Testbetaling" tone="neutral" /> : null}
             </Row>
             <H2>
-              {p.productName} · {formatKr(p.amountOre)}
+              {p.productName}
+              {p.guestCount > 0 ? ` + ${p.guestCount} ${p.guestCount === 1 ? 'gæst' : 'gæster'}` : ''} · {formatKr(p.amountOre)}
             </H2>
             <P muted>
               {formatDanishDate(p.serviceDate)} · {p.hub} {p.outlet} · {METHOD_LABEL[p.method]}
             </P>
             {p.status === 'failed' ? <P muted>{failureText(p.failureReason)}</P> : null}
-            {p.canShowReceipt ? <Button title="Vis betalingsskærm" onPress={() => router.push(`/lunch/${p.purchaseId}`)} /> : null}
+            {p.canShowReceipt ? (
+              <Button title="Vis betalingsskærm (gælder hele dagen)" onPress={() => router.push(`/lunch/${p.purchaseId}`)} />
+            ) : null}
             {p.status === 'pending' && p.checkoutUrl ? (
               <Button title="Fortsæt betalingen" variant="secondary" onPress={() => window.location.assign(p.checkoutUrl!)} />
             ) : null}

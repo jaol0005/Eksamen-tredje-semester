@@ -1,5 +1,6 @@
 // Typer svarende til OpenAPI-kontrakten (backend/openapi.yaml).
 export type Role = 'guest' | 'staff' | 'admin';
+/** Pristype: internal = medarbejderpris, external = gæstepris for gæster, som en medarbejder tager med. */
 export type GuestType = 'internal' | 'external';
 export type PaymentMethod = 'card' | 'apple_pay' | 'mobilepay';
 export type PaymentStatus = 'pending' | 'confirmed' | 'failed';
@@ -10,9 +11,6 @@ export type User = {
   name: string;
   role: Role;
   defaultHubId: string | null;
-  declaredGuestType: GuestType;
-  confirmedGuestType: GuestType;
-  guestTypeConfirmedBy: 'email' | 'admin' | null;
 };
 export type AuthResult = { token: string; user: User };
 
@@ -21,6 +19,15 @@ export type Hub = { id: string; code: string; name: string; active: boolean; out
 
 export type ProductWithPrice = { id: string; kind: 'lunch' | 'takeaway'; name: string; description?: string; priceOre: number };
 export type Price = { id: string; productId: string; guestType: GuestType; amountOre: number; validFrom: string; validTo: string | null };
+export type LunchMenuItem = ProductWithPrice & { guestPriceOre: number | null };
+export type LunchMenu = {
+  outlet: Outlet;
+  todaysMenu: { title: string; description: string } | null;
+  maxGuests: number;
+  items: LunchMenuItem[];
+};
+export type MenuDay = { date: string; weekday: string; title: string; description: string };
+export type MenuWeek = { weekStart: string; weekEnd: string; fetchedAt: string | null; unavailable: boolean; days: MenuDay[] };
 export type ProductAdmin = ProductWithPrice & { active: boolean; prices: Price[] };
 export type Lessee = { id: string; name: string; active: boolean; domains: string[] };
 
@@ -32,7 +39,8 @@ export type Purchase = {
   outlet: string;
   productName: string;
   amountOre: number;
-  guestType: GuestType;
+  guestCount: number;
+  guestUnitPriceOre: number | null;
   method: PaymentMethod;
   methodSimulated: boolean;
   status: PaymentStatus;
@@ -52,6 +60,8 @@ export type Receipt = {
   hub: string;
   outlet: string;
   productName: string;
+  guestCount: number;
+  validAllDay: true;
   paidAt: string;
   theme: Theme;
 };

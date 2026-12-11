@@ -1,5 +1,6 @@
-// Produkter og priser. Prisen findes altid her ud fra den bekræftede gæstetype og tidspunktet –
-// aldrig ud fra en værdi fra klienten (FR-004, FR-021, C5, research-fase1.md R3).
+// Produkter og priser. Prisen findes altid her ud fra pristypen og tidspunktet – aldrig ud fra en værdi
+// fra klienten (FR-004, FR-021, C5, research-fase1.md R3). Pristyper (prices.guest_type):
+// 'internal' = medarbejderpris, 'external' = gæstepris for gæster, som en medarbejder tager med.
 import { query, withTransaction } from '../../db/index.js';
 import { errors } from '../../middleware/errors.js';
 
@@ -49,7 +50,7 @@ export async function listProductsAdmin() {
   return products.map((p) => {
     const ps = prices.filter((x) => x.product_id === p.id);
     const current = ps.find(
-      (x) => x.guest_type === 'external' && new Date(x.valid_from) <= now && (!x.valid_to || new Date(x.valid_to) > now),
+      (x) => x.guest_type === 'internal' && new Date(x.valid_from) <= now && (!x.valid_to || new Date(x.valid_to) > now),
     );
     return {
       id: p.id,

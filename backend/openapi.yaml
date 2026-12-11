@@ -17,6 +17,7 @@ tags:
   - name: payments
   - name: admin
   - name: health
+  - name: menu
   - name: takeaway-guest
   - name: takeaway-staff
   - name: takeaway-admin
@@ -50,7 +51,7 @@ paths:
       tags:
         - auth
       security: []
-      summary: Opret gæsteprofil (FR-001, FR-002)
+      summary: Opret medarbejderprofil med mail på et aktivt lejerdomæne (FR-001, FR-002)
       requestBody:
         required: true
         content:
@@ -91,6 +92,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+      description: Mails uden for lejernes domæner giver 400. Eksterne gæster har ikke en profil.
   /auth/login:
     post:
       tags:
@@ -141,8 +143,8 @@ paths:
     patch:
       tags:
         - me
-      summary: Skift standard-HUB eller angiv gæstetype (FR-002, FR-003)
-      description: confirmedGuestType kan ikke sættes her; ukendte felter giver 400.
+      summary: Skift navn eller standard-HUB (FR-002)
+      description: Ukendte felter giver 400.
       requestBody:
         required: true
         content:
@@ -156,8 +158,6 @@ paths:
                 defaultHubId:
                   type: string
                   format: uuid
-                declaredGuestType:
-                  $ref: "#/components/schemas/GuestType"
       responses:
         "200":
           description: OK
@@ -171,73 +171,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-  /me/guest-type/email-verification:
-    post:
-      tags:
-        - me
-      summary: Send verificeringslink til en lejermail (FR-003)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-                - email
-              properties:
-                email:
-                  type: string
-                  format: email
-      responses:
-        "202":
-          description: Mail sendt
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "422":
-          description: Domænet tilhører ikke en lejer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-  /me/guest-type/email-verification/confirm:
-    post:
-      tags:
-        - me
-      summary: Bekræft lejermail med engangslink → intern gæstetype (FR-003)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-                - token
-              properties:
-                token:
-                  type: string
-      responses:
-        "200":
-          description: Bekræftet
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/User"
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "410":
-          description: Linket er udløbet eller brugt
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
   /hubs:
     get:
       tags:
@@ -303,7 +236,7 @@ paths:
     get:
       tags:
         - lunch
-      summary: Frokost på et salgssted med serverberegnet pris (US1 trin 1)
+      summary: Frokost på et salgssted med medarbejderpris, gæstepris og dagens ret (US1 trin 1)
       parameters:
         - name: outletId
           in: query
@@ -321,12 +254,22 @@ paths:
                 properties:
                   outlet:
                     $ref: "#/components/schemas/Outlet"
-                  guestType:
-                    $ref: "#/components/schemas/GuestType"
+                  todaysMenu:
+                    oneOf:
+                      - type: object
+                        properties:
+                          title:
+                            type: string
+                          description:
+                            type: string
+                      - type: "null"
+                  maxGuests:
+                    type: integer
+                    example: 5
                   items:
                     type: array
                     items:
-                      $ref: "#/components/schemas/ProductWithPrice"
+                      $ref: "#/components/schemas/LunchMenuItem"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -339,11 +282,9 @@ paths:
     post:
       tags:
         - lunch
-      summary: Start køb af én frokost (FR-005, US1 trin 2)
+      summary: Start køb af frokost til medarbejderen og eventuelle gæster (FR-005, US1 trin 2)
       description: |
-        Prisen beregnes af serveren ud fra den bekræftede gæstetype. price, amount og guestType
-        giver 400. Har gæsten en afventende frokostbetaling fra de sidste 15 minutter til samme
-        salgssted, returneres den (200) i stedet for en ny (201).
+        Prisen beregnes af serveren: medarbejderpris + guestCount × gæstepris. price, amount og guestType giver 400. Har medarbejderen en afventende frokostbetaling fra de sidste 15 minutter til samme salgssted, frokost og antal gæster, returneres den (200) i stedet for en ny (201).
       requestBody:
         required: true
         content:
@@ -364,6 +305,12 @@ paths:
                   format: uuid
                 method:
                   $ref: "#/components/schemas/PaymentMethod"
+                guestCount:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                  default: 0
+                  description: Antal eksterne gæster, medarbejderen betaler for
       responses:
         "200":
           description: Eksisterende afventende betaling
@@ -855,72 +802,58 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /admin/users:
+  /menu/week:
     get:
       tags:
-        - admin
-      summary: Brugere, fx dem der har angivet intern uden bekræftelse (FR-022)
+        - menu
+      summary: Ugens menu (mandag–fredag). Hentes fra menu-API’et hver søndag
       parameters:
-        - name: pendingGuestType
+        - name: date
           in: query
-          schema:
-            type: boolean
-        - name: q
-          in: query
+          required: false
           schema:
             type: string
+            format: date
+          description: En dag i ugen; standard er i dag
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/User"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-  /admin/users/{id}/guest-type:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      tags:
-        - admin
-      summary: Bekræft eller fjern intern gæstetype (FR-022)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-                - confirmedGuestType
-              properties:
-                confirmedGuestType:
-                  $ref: "#/components/schemas/GuestType"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/MenuWeek"
         "400":
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /admin/menu/refresh:
+    post:
+      tags:
+        - admin
+        - menu
+      summary: Hent denne og næste uges menu fra menu-API’et nu
+      responses:
+        "200":
+          description: Menuen er hentet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  thisWeek:
+                    $ref: "#/components/schemas/MenuWeek"
+                  nextWeek:
+                    $ref: "#/components/schemas/MenuWeek"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Menu-API’et svarede ikke
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /takeaway/outlets:
     get:
       tags:
@@ -1444,6 +1377,7 @@ components:
       enum:
         - internal
         - external
+      description: "Pristype: internal = medarbejderpris, external = gæstepris for en gæst, som en medarbejder tager med."
     Role:
       type: string
       enum:
@@ -1493,18 +1427,6 @@ components:
             - string
             - "null"
           format: uuid
-        declaredGuestType:
-          $ref: "#/components/schemas/GuestType"
-        confirmedGuestType:
-          $ref: "#/components/schemas/GuestType"
-        guestTypeConfirmedBy:
-          type:
-            - string
-            - "null"
-          enum:
-            - email
-            - admin
-            - null
     Hub:
       type: object
       properties:
@@ -1577,7 +1499,8 @@ components:
           type: string
         priceOre:
           type: integer
-          example: 6190
+          example: 3095
+          description: Medarbejderprisen
     ProductInput:
       type: object
       additionalProperties: false
@@ -1683,8 +1606,6 @@ components:
           type: string
         amountOre:
           type: integer
-        guestType:
-          $ref: "#/components/schemas/GuestType"
         method:
           $ref: "#/components/schemas/PaymentMethod"
         methodSimulated:
@@ -1708,13 +1629,22 @@ components:
           format: date-time
         canShowReceipt:
           type: boolean
-          description: true kun for bekræftede køb fra i dag (dansk tid)
+          description: true for bekræftede køb fra i dag (dansk tid); billetten gælder hele dagen
         checkoutUrl:
           type:
             - string
             - "null"
           description: Nets' betalingsside
           mens købet afventer betaling: null
+        guestCount:
+          type: integer
+          minimum: 0
+          maximum: 5
+        guestUnitPriceOre:
+          type:
+            - integer
+            - "null"
+          description: Pris pr. gæst; null uden gæster
     Receipt:
       type: object
       properties:
@@ -1757,6 +1687,63 @@ components:
               example: leaf
             patternSeed:
               type: integer
+        guestCount:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: Gæster ud over medarbejderen
+        validAllDay:
+          type: boolean
+          const: true
+          description: Billetten gælder hele købsdagen og kan vises flere gange
+    LunchMenuItem:
+      allOf:
+        - $ref: "#/components/schemas/ProductWithPrice"
+        - type: object
+          properties:
+            guestPriceOre:
+              type:
+                - integer
+                - "null"
+              example: 6095
+              description: Pris pr. gæst, som medarbejderen tager med
+    MenuDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        weekday:
+          type: string
+          example: mandag
+        title:
+          type: string
+          example: Stegt flæsk med persillesovs
+        description:
+          type: string
+    MenuWeek:
+      type: object
+      properties:
+        weekStart:
+          type: string
+          format: date
+          description: Mandag
+        weekEnd:
+          type: string
+          format: date
+          description: Søndag
+        fetchedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        unavailable:
+          type: boolean
+          description: true, hvis menuen ikke kunne hentes fra menu-API’et
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuDay"
     OrderStatus:
       type: string
       enum:

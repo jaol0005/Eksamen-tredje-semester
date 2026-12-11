@@ -22,10 +22,10 @@ describe('frokost-adgang', () => {
   });
 
   it('en anden gæsts køb → 404', async () => {
-    const { started } = await buyLunch(ctx, USERS.external);
+    const { started } = await buyLunch(ctx, USERS.mette);
     for (const path of ['', '/receipt']) {
-      expect((await ctx.as(USERS.internal).get(`/api/lunch/purchases/${started.purchaseId}${path}`)).status).toBe(404);
+      expect((await ctx.as(USERS.ivan).get(`/api/lunch/purchases/${started.purchaseId}${path}`)).status).toBe(404);
     }
-    expect((await ctx.as(USERS.internal).post(`/api/lunch/purchases/${started.purchaseId}/verify`)).status).toBe(404);
+    expect((await ctx.as(USERS.ivan).post(`/api/lunch/purchases/${started.purchaseId}/verify`)).status).toBe(404);
   });
 });

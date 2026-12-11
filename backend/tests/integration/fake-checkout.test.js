@@ -10,7 +10,7 @@ beforeEach(() => ctx.reset());
 afterAll(() => ctx.close());
 
 async function checkoutPage(method) {
-  const { gatewayPaymentId } = await buyLunch(ctx, USERS.external, { outcome: 'pending', verify: false, body: { method } });
+  const { gatewayPaymentId } = await buyLunch(ctx, USERS.mette, { outcome: 'pending', verify: false, body: { method } });
   const res = await ctx.api().get(`/api/fake-gateway/checkout/${gatewayPaymentId}`);
   expect(res.status).toBe(200);
   expect(res.type).toBe('text/html');
@@ -24,7 +24,7 @@ describe('testgatewayens betalingsside', () => {
   it('kort: klassisk kortformular, mærket som testbetaling, uden at kortdata sendes', async () => {
     const { html } = await checkoutPage('card');
     expect(html).toContain('Testbetaling');
-    expect(html).toContain('61,90');
+    expect(html).toContain('30,95');
     expect(html).toMatch(/Kortnummer/);
     expect(html).toMatch(/Udløb/);
     expect(html).toMatch(/CVC/);

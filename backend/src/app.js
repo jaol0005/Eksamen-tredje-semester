@@ -1,5 +1,5 @@
 // Express-appen: REST API under /api, Swagger UI på /api/docs, /api/health (C8, C10).
-// Afhængigheder (gateway, mail) sprøjtes ind, så testene kan bruge test-adaptere (C8, C11).
+// Afhængigheder (gateway, menukilde) sprøjtes ind, så testene kan bruge test-adaptere (C8, C11).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,8 @@ import { locationRoutes, locationAdminRoutes } from './modules/locations/routes.
 import { catalogRoutes, catalogAdminRoutes } from './modules/catalog/routes.js';
 import { lunchModule } from './modules/lunch/index.js';
 import { takeawayModule } from './modules/takeaway/index.js';
+import { menuModule } from './modules/menu/index.js';
+import { FakeMenuSource } from './adapters/menu-source/FakeMenuSource.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const openapiPath = path.resolve(here, '../openapi.yaml');
@@ -28,7 +30,7 @@ export function loadOpenApi() {
   return YAML.parse(fs.readFileSync(openapiPath, 'utf8'));
 }
 
-export function createApp({ cfg, gateway, mailSender }) {
+export function createApp({ cfg, gateway, menuSource = new FakeMenuSource() }) {
   const paymentService = new PaymentService({
     gateway,
     gatewayName: cfg.PAYMENT_GATEWAY,
@@ -60,15 +62,17 @@ export function createApp({ cfg, gateway, mailSender }) {
   api.use('/docs', swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'Madkastellet API' }));
   api.get('/openapi.json', (req, res) => res.json(spec));
 
-  api.use(userRoutes({ mailSender }));
+  api.use(userRoutes());
   api.use(locationRoutes());
   api.use(catalogRoutes());
   api.use(webhookRoutes({ paymentService, webhookAuth: cfg.NETS_WEBHOOK_AUTH }));
   if (cfg.PAYMENT_GATEWAY === 'fake') api.use(fakeCheckoutRoutes({ gateway }));
 
   // Moduler for frokost og takeaway (fase 3 kan tilføjes på samme måde uden at ændre kernen).
-  const lunch = lunchModule({ paymentService });
+  const menu = menuModule({ menuSource });
+  const lunch = lunchModule({ paymentService, menuService: menu.service });
   const takeaway = takeawayModule({ paymentService });
+  api.use(menu.routes);
   api.use(lunch.routes);
   api.use(takeaway.routes);
 
@@ -79,11 +83,12 @@ export function createApp({ cfg, gateway, mailSender }) {
   admin.use(catalogAdminRoutes());
   admin.use(userAdminRoutes());
   admin.use(takeaway.adminRoutes);
+  admin.use(menu.adminRoutes);
   api.use(admin);
 
   api.use(notFoundHandler);
   api.use(errorHandler);
   app.use('/api', api);
 
-  return { app, paymentService, modules: { lunch, takeaway } };
+  return { app, paymentService, modules: { menu, lunch, takeaway } };
 }
