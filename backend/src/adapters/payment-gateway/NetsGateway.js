@@ -36,7 +36,7 @@ export class NetsGateway {
   async createPayment(payment) {
     const origin = new URL(this.config.PUBLIC_WEB_URL);
     if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && origin.hostname === 'localhost')) throw Object.assign(new Error('Checkout kræver localhost eller HTTPS.'), { code: 'NETS_HTTPS_REQUIRED' });
-    const checkoutUrl = new URL(`/lunch/checkout?purchaseId=${encodeURIComponent(payment.reference)}`, this.config.PUBLIC_WEB_URL).toString();
+    const checkoutUrl = new URL(`/${payment.purpose === 'takeaway' ? 'takeaway' : 'lunch'}/checkout?purchaseId=${encodeURIComponent(payment.reference)}`, this.config.PUBLIC_WEB_URL).toString();
     const webhookUrl = new URL('/api/payments/webhooks/nets', this.config.PUBLIC_WEB_URL).toString();
     const webhooks = origin.protocol === 'https:' && this.config.NETS_WEBHOOK_AUTH
       ? { webHooks: [{ eventName: 'payment.reservation.created.v2', url: webhookUrl, authorization: this.config.NETS_WEBHOOK_AUTH }] }
@@ -52,7 +52,7 @@ export class NetsGateway {
           amount: amountToDkkMinorUnits(payment.amountOre),
           currency: 'DKK',
           reference: payment.reference,
-          items: [{ reference: 'lunch', name: 'Frokost', quantity: 1, unit: 'pcs', unitPrice: netAmount, taxRate: 2500, taxAmount, grossTotalAmount: grossAmount, netTotalAmount: netAmount }],
+          items: [{ reference: payment.purpose === 'takeaway' ? 'takeaway' : 'lunch', name: payment.purpose === 'takeaway' ? 'Takeaway' : 'Frokost', quantity: 1, unit: 'pcs', unitPrice: netAmount, taxRate: 2500, taxAmount, grossTotalAmount: grossAmount, netTotalAmount: netAmount }],
         },
         checkout: {
           integrationType: 'EmbeddedCheckout',
@@ -102,5 +102,13 @@ export class NetsGateway {
     });
     const charge = result.charge ?? result;
     return { status: 'charged', chargedAmountOre: Number(charge.amount ?? payment.amountOre), reference: payment.reference };
+  }
+
+  async terminate(gatewayPaymentId) {
+    await this.#request(`/v1/payments/${encodeURIComponent(gatewayPaymentId)}/terminate`, {method:'PUT'});
+  }
+
+  async cancelReservation(gatewayPaymentId, amountOre, idempotencyKey) {
+    await this.#request(`/v1/payments/${encodeURIComponent(gatewayPaymentId)}/cancels`, {method:'POST',idempotencyKey,body:{amount:amountOre}});
   }
 }

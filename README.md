@@ -1,108 +1,50 @@
-# Madkastellet Kantineplatform
+# Madkastellet Kantineplatform – Jazmins POC
 
-Selvstændig implementering fra bunden på `jazmin-implementation`. Fase 1 etablerer den fælles kerne
-og frokostbetaling; fase 2 er ikke påbegyndt. Constitution 2.1.0 er lokalt godkendt som
-arbejdsgrundlag for denne branch, ikke på vegne af gruppen.
+En individuel mobilvenlig POC til kantinegæster og køkkenpersonale. Fase 1 omfatter registrering, login, arbejdsmailverificering, gæstepriser, frokostkøb til flere personer og datoer samt digitale billetter. Fase 2 omfatter forudbetalt takeaway, kombineret frokost og takeaway, profilens køb og køkkenets ordreoversigt. POC'en er ikke en produktionsløsning.
 
-## Start PWA-demonstrationen
+## Start lokalt
 
-Forudsætninger: Docker Desktop med Compose, og Node.js 22.13+ til lokale tests.
+Forudsætninger: Docker Desktop med Compose. Kopiér `.env.example` til `.env`, og erstat pladsholderne for `POSTGRES_PASSWORD`, `JWT_SECRET`, `DAILY_THEME_SECRET` og `DEMO_PASSWORD` med egne stærke lokale værdier. JWT- og temahemmeligheder skal være mindst 32 tegn. Brug en alfanumerisk databaseadgangskode. Behold `PAYMENT_GATEWAY=fake` til demonstration uden personlige betalingsnøgler.
 
 ```bash
 cp .env.example .env
-```
-
-Gennemgå `.env`. De indbyggede værdier er kun til lokal udvikling; skift de lokale JWT-, tema-,
-database- og demoadgangskoder. Lad `PAYMENT_GATEWAY=fake` være standard til offline demonstration.
-Start herefter:
-
-```bash
+# Redigér .env lokalt; del eller commit ikke filen.
 docker compose up --build -d
 docker compose ps
 ```
 
-- PWA: <http://localhost:8080>
-- Swagger UI: <http://localhost:8080/api/docs>
-- Mailpit: <http://localhost:8025>
-- API health: <http://localhost:8080/api/health>
+- App: http://localhost:8080
+- Swagger: http://localhost:8080/api/docs
+- Mailpit: http://localhost:8025
+- Køkkenoversigt: http://localhost:8080/staff/takeaway
 
-Med `PAYMENT_GATEWAY=fake` kan du køre et gennemgående lokalt smoke-forløb (opretter og rydder kun sin egen tilfældige testbruger og
-betaling i det særskilte fase 1-datavolume):
+Seed opretter fiktive testkonti ved første opstart. Log ind med `personale@demo.local` eller `admin@demo.local` og den lokale værdi af `DEMO_PASSWORD`; åbn derefter køkkenoversigten. Testgæster er `gaest@demo.local` og `intern@demo.local`. Registrér eventuelt en ny gæst med et af de fiktive domæner nedenfor, og åbn verificeringslinket i Mailpit. Skift ikke databaseadgangskoden i `.env` for en eksisterende database uden samtidig at ændre databasebrugerens adgangskode.
 
-```bash
-docker compose exec -T api node tests/smoke/fake-lunch-flow.mjs
-```
+Projektets Compose-volume bevarer data ved genstart. Brug ikke `docker compose down -v`, hvis data skal bevares. Seed er kun beregnet til lokal udvikling.
 
-Compose bruger sit eget navngivne volumen `madkastellet_jazmin_fase1_postgres_data`. Undlad
-`docker compose down -v`; behold volumen, hvis du vil bevare fase 1's lokale data. PostgreSQL og
-Mailpit skal være healthy, og API health skal svare `{"status":"ok","db":"ok"}`.
+## Betaling
 
-Lokale demobrugere oprettes ved første opstart. Deres fælles adgangskode læses fra `DEMO_PASSWORD`
-i `.env`; adresserne står i `backend/seed/index.js`. Seed kører kun i development og må ikke
-aktiveres i production.
+`PAYMENT_GATEWAY=fake` simulerer betaling uden kortoplysninger og uden Nets-nøgler. Til Nets Sandbox: indsæt egne testnøgler i `.env` som `NETS_API_SECRET` og `NETS_CHECKOUT_KEY`, sæt `PAYMENT_GATEWAY=nets_test`, og brug `PUBLIC_WEB_URL=http://localhost:8080` og `WEB_ORIGIN=http://localhost:8080`. Genopret API-containeren. URL'en til Nets er fast begrænset til `https://test.api.dibspayment.eu`. Indtast kun officielle testkort i Nets' indlejrede formular; brug aldrig rigtige kortoplysninger. Offentlig webhook eller tunnel er ikke nødvendig lokalt. Checkout-nøglen bruges af Nets i browseren; API-hemmeligheden bliver på serveren. Del aldrig `.env` eller dine personlige nøgler.
 
-## Rapportering og Tableau
+Gæsten kan genoptage eller afslutte et afventende betalingsforsøg. Hvis Nets ikke kan bekræfte status, forbliver forsøget afventende for at undgå dobbeltbetaling. En afvisning i Nets' formular kan betyde, at checkout stadig er åben, og den skal derfor afsluttes før bestillingen ændres. Brugerens manuelle test af godkendt kombineret Nets-betaling på 160,95 kr. og afvisning i Nets' formular er gennemført; de beviser ikke alle status- og netværksfejl.
 
-PostgreSQL-migrationen opretter `reporting.v_sales`, `v_daily_sales`, `v_quarter_activity` og
-`v_outlets`. Databaseporten er kun bundet til `127.0.0.1:${DB_PORT}`. Sæt en lokal
-`TABLEAU_READER_PASSWORD` i `.env` og genstart API'en for at aktivere Tableau-brugeren. Brug
-`localhost`, port `DB_PORT`, database `madkastellet` og skema `reporting` i Tableau Desktop.
-Brugeren har kun SELECT på rapporteringsvisningerne; historiske kassedata er endnu ikke importeret.
-Den reserverede `data/kassedata/`-mappe indeholder aktuelt ingen eksportfiler.
+## Fiktive data og antagelser
 
-## Belastningstest
+- Nordic Demo: `nordic.example`, HUB1.
+- Future Design: `futuredesign.example`, HUB2.
+- Urban Solutions: `urbansolutions.example`, HUB3.
 
-Med `PAYMENT_GATEWAY=fake` og en lokal `DEMO_PASSWORD` kan den fem minutter lange k6-test køres:
+Virksomhederne, medarbejdere, takeaway-retter og takeaway-priser er fiktive. Faktiske lejerdata, priser, bestillingsfrister og afhentningstider skal afklares med Madkastellet. Interne priser kræver verificeret arbejdsmail eller administratorgodkendelse. Frokostbilletter bliver aktive på frokostdatoen og udløber ved salgsstedets konfigurerede lukketid. Animation og daglige farver gør statiske screenshots lettere at opdage, men forhindrer ikke skærmoptagelse eller kopiering.
+
+## Teknologi og arkitektur
+
+Expo/React Native og Expo Router leverer mobilapp og PWA; Express/Node.js leverer REST API og Swagger; PostgreSQL gemmer data; Nodemailer og Mailpit håndterer testmail. Services, repositories/databaseadgang og betalingsgateway er adskilt. Docker Compose kører web, API, database og Mailpit. Native builds er teknisk forberedt, men fysisk iOS/Android-test og publicering er ikke gennemført.
+
+## Tests og dokumentation
 
 ```bash
-docker compose --profile load run --rm k6
+cd backend && npm test
+cd ../frontend && npm run typecheck
 ```
 
-Testen opretter en unik midlertidig testbruger og Fake-betalinger; ryd kun den bruger op efter
-testen. Brug ikke Nets-miljøet til k6.
-
-### Nets/Nexi testmiljø
-
-Fake er en simuleret betaling uden eksterne nøgler. Nets testmiljø vælges med
-`PAYMENT_GATEWAY=nets_test`; indsæt testkontoens Secret Key i `NETS_API_SECRET` og dens offentlige
-Checkout Key i `NETS_CHECKOUT_KEY` i `.env`. Sæt `PUBLIC_WEB_URL` og `WEB_ORIGIN` til
-`http://localhost:8080`, og genopret API. Den indlejrede Nets-formular bruger kun testkort.
-Secret Key forbliver på serveren; Checkout Key bruges af Nets' browserbibliotek. Webhook er
-valgfrit på localhost og kan bruges ved senere HTTPS. Produktionsendpoints er blokeret. Faktisk
-Nets-testbetaling er endnu ikke verificeret i denne branch. Se `.specify/quickstart.md`.
-
-## Lokale kvalitetskontroller
-
-```bash
-cd backend
-npm test
-npm run lint
-cd ../frontend
-npm run typecheck
-EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 npm run export:web
-```
-
-React Native/Expo deler skærme og klientlogik på web, iOS og Android. Web er PWA og demonstreres
-via Docker Compose. Native EAS-profiler, bundle/package identifiers og linking er konfigureret til
-senere builds; signing, enhedsafprøvning og appbutikspublicering er ikke gennemført.
-
-## Spec Kit-arbejdsgrundlag
-
-- Constitution: `.specify/memory/constitution.md` (2.1.0).
-- Fase 1: `.specify/memory/spec.md`, `plan.md` og `tasks.md`.
-- Fase 2: `.specify/memory/spec2.md`, `plan2.md` og `tasks2.md`.
-- Vælg fase eksplicit: `bash .specify/scripts/bash/phase-context.sh 1 --json` eller `2 --json`.
-- Codex-skills: `.agents/skills/`; `.claude/` er bevaret som reference.
-
-## Bevarede referencer og data
-
-- `data/kassedata/` er reserveret til historiske data. Ignorerede lokale filer håndteres ikke af Git.
-- `docs/prompts/` indeholder oprindelig prompthistorik.
-- `docs/tableau/` indeholder rapporteringsreferencer.
-- Ældre `docs/test/` og Analyze-rapporten er historiske resultater fra gruppens kode, ikke tests af
-  denne selvstændige implementering. Nye resultater føres separat i
-  `docs/test/independent-implementation-fase1.md`.
-
-Historiske kassedata, oprindelige specs og gruppens referencefiler er bevaret; gruppens tidligere
-applikationskode bruges ikke som kilde til den nye implementering. Faktisk produktion, rigtige
-betalinger og offentliggørelse i App Store/Google Play er uden for eksamensprojektets scope.
+Se `.specify/memory/spec.md`, `plan.md`, `tasks.md`, `spec2.md`, `plan2.md`, `tasks2.md`, `.specify/data-model.md`, `.specify/quickstart2.md` og `docs/test/testrapport.md`. Produktion, rigtige betalinger, offentlig hosting, refusion og et egentligt menusystem er uden for POC'ens omfang.

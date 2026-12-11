@@ -90,3 +90,7 @@ Hver beslutning har formen Decision / Rationale / Alternatives considered.
   Databaserollen `tableau_reader` har kun `SELECT` på `reporting`-skemaet.
 - **Rationale**: C5, C6, FR-028, FR-029. Afstemning: september 1.128 stk. / 4.510.000 øre.
 - **Alternatives considered**: CSV-eksport – kræver et manuelt trin pr. opdatering.
+
+## Feedback 10. december 2026: takeaway
+
+Virksomheden har oplyst, at takeaway er dagens ret fremstillet i kantinen i den valgte HUB1, HUB2 eller HUB3. Den er ikke knyttet til særskilte madboder. Virksomheden har endnu ikke leveret pris, afhentningstid eller bestillingsfrist. POC-værdierne er fiktive og konfigurerbare, og må ikke opfattes som virksomhedens priser eller åbningstider. Den eksisterende serververificerede Nets Sandbox-/Fake-betalingsarkitektur genbruges; kun verificerede bestillinger vises til køkkenet.

@@ -8,7 +8,7 @@ const scriptUrl = 'https://test.checkout.dibspayment.eu/v1/checkout.js?v=1';
 type Checkout = { on: (event: string, callback: () => void) => void; cleanup?: () => void };
 type Dibs = { Checkout: new (options: { checkoutKey: string; paymentId: string; containerId: string; language: string }) => Checkout };
 
-export default function LunchCheckout() {
+export default function LunchCheckout({purpose='lunch'}:{purpose?:'lunch'|'takeaway'}) {
   const { purchaseId } = useLocalSearchParams<{ purchaseId: string }>();
   const [error, setError] = useState('');
   const completed = useRef(false);
@@ -16,7 +16,7 @@ export default function LunchCheckout() {
     if (Platform.OS !== 'web' || !purchaseId) return;
     let active = true; let checkout: Checkout | undefined;
     const start = async () => {
-      const data = await api<{ paymentId:string; checkoutKey:string }>(`/lunch/purchases/${encodeURIComponent(purchaseId)}/checkout`);
+      const data = await api<{ paymentId:string; checkoutKey:string }>(`/${purpose==='takeaway'?'takeaway/orders':'lunch/purchases'}/${encodeURIComponent(purchaseId)}/checkout`);
       await new Promise<void>((resolve, reject) => {
         if ((window as unknown as { Dibs?: Dibs }).Dibs) return resolve();
         const script = document.createElement('script'); script.src = scriptUrl; script.async = true;
@@ -29,14 +29,14 @@ export default function LunchCheckout() {
       checkout.on('payment-completed', () => {
         if (!active || completed.current) return;
         completed.current = true;
-        router.replace({ pathname:'/lunch/return', params:{ purchaseId } });
+        router.replace(purpose==='takeaway' ? {pathname:'/takeaway/return',params:{purchaseId}} : { pathname:'/lunch/return', params:{ purchaseId } });
       });
     };
     start().catch(() => { if (active) setError('Nets’ testformular kunne ikke indlæses. Kontrollér forbindelsen, og prøv igen.'); });
     return () => { active = false; checkout?.cleanup?.(); };
-  }, [purchaseId]);
+  }, [purchaseId,purpose]);
   return <ScrollView contentContainerStyle={styles.page}><View style={styles.content}>
-    <Link href="/lunch" style={styles.back}>‹ Tilbage til frokost</Link>
+    <Link href={purpose==='takeaway'?'/takeaway':'/lunch'} style={styles.back}>‹ Tilbage</Link>
     <Text style={styles.title}>Nets testbetaling</Text>
     <Text style={styles.help}>Brug kun Nets-testkort. Betalingen kontrolleres af serveren, før en bekræftelse vises.</Text>
     {Platform.OS !== 'web' ? <Text style={styles.error}>Åbn betalingen i browseren.</Text> : <View nativeID="nets-checkout" style={styles.checkout} />}

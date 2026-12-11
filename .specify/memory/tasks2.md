@@ -287,4 +287,37 @@ gentaget her. Numrene fortsætter efter T069.
 - [ ] T095 Afklar takeaway-priser, bestillingsfrister, menukilde og om en intern gæst må betale for eksterne gæster. Indtil da er priser, frister og menuer fiktive antagelser; betaling for andre er ikke et krav.
 - [ ] T096 Justér tests og køkkenoversigt til antal portioner pr. HUB, dag og tidspunkt; vis kun verificeret betalte bestillinger.
 
-Ældre opgaver om flere forskellige retter eller katalogudvidelse fortolkes efter T094–T096; de kræver ikke et produktkatalog til gæsten. Ingen fase 2-kode er implementeret.
+Ældre opgaver om flere forskellige retter eller katalogudvidelse fortolkes efter T094–T096; de kræver ikke et produktkatalog til gæsten. Lokal POC-status er dokumenteret i afsnittet nedenfor.
+
+### Lokal status 11. december 2026
+
+Den ældre opgavetekst ovenfor beskriver et større katalog og er ikke dokumentation for gennemført arbejde. Følgende afgrænsede POC-kontrol er udført i isoleret testdatabase med Fake:
+
+- [x] Additiv datamodel og fiktiv konfiguration pr. HUB, historiske snapshots og separat rapporteringsview.
+- [x] Backendvalidering af portioner, tidspunkt og pris, idempotens, serververifikation og egen historik.
+- [x] Afvist og afventende betaling giver ikke betalt ordre; gentagen bekræftelse giver ikke dublet.
+- [x] Køkkenets adgangskontrol, kun bekræftede ordrer og statusovergang betalt → klar → afhentet.
+- [x] Mobilbrowser: registrering, valg af HUB2, to portioner, tidspunkt, Fake-betaling og ordrebekræftelse.
+- [ ] Manuel Nets Sandbox-takeawaytest og native iOS/Android-test.
+- [ ] Samlet automatiseret kontraktkontrol og endelig regression samt eventuelle øvrige ikke-verificerede ældre opgaver.
+
+T094–T096 er afgrænset af ovenstående og forbliver åbne, indtil dokumentation, manuelle afklaringer og alle relevante accepttests er fuldt verificeret.
+
+### Kombineret køb og navigation
+
+- [x] Isoleret mobilbrowsertest: navigation og forside til takeaway samt kombineret Fake-køb ved Kayīs.
+- [x] Isoleret backendtest: serverberegnet total, ugyldig pris/antal/tid, gentagelser, separat ordre og frokostbilletter efter verificering.
+- [ ] Manuel samlet betaling med Nets Sandbox-testkort og gennemgang på fysisk iOS/Android.
+
+### Visuel kontrol
+
+- [x] Isoleret mobilbrowsertest af automatisk bevægelse på aktiv frokost- og takeaway-bekræftelse og klik på frokostskærmen.
+- [x] Serverkontrol af takeaway-status og fravær af aktivt tema efter afhentning.
+- [ ] Manuel visuel kontrol på fysisk iOS og Android samt genbrugstest med optagelse og berøring på forskellige enheder.
+
+### POC-afslutning
+- [ ] Verificér genoptagelse og sikker annullering i Nets Sandbox efter en afvist korttransaktion samt nyt forsøg.
+- [ ] Verificér profilens aktive og kommende kort, kvitteringer og køkkenoversigten i mobilbrowser med repræsentative køb.
+- [x] Test serverens afvisning, annullering, timeout, ukendt status og beløbskontrol med målrettede enhedstests.
+- [x] Test genoptagelsesoplysninger, sikker annullering og nyt forsøg med FakePaymentGateway mod isoleret testdatabase.
+- [x] Test betalte køkkenordrer, adgangskontrol og gyldige statusskift i isoleret testdatabase.

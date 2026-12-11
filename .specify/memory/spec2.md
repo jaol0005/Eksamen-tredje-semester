@@ -570,3 +570,22 @@ Takeaway afhentes i kantinen i HUB1, HUB2 eller HUB3 og er altid dagens ret, til
 Interne gæster er ansatte hos lejervirksomheder; virksomheden kan ikke dele medarbejdermailadresser. Demonstration bruger fiktive personer og domæner. Eksterne gæster er normalt sammen med en intern gæst, og få forventes selv at bruge appen. Om en intern gæst kan betale for eksterne gæster er uafklaret og implementeres ikke som et fast krav. Logo afventes fra marketing.
 
 **Antagelser til afklaring:** takeaway-pris pr. gæstetype, bestillingsfrist, afhentningsintervaller og dagens menuindhold er ikke bekræftet. Tidligere demopriser og klokkeslæt er kun testdata.
+
+## Afgrænset POC: virksomhedens afklaring 10. december 2026
+
+Takeaway er dagens ret fra kantinen i HUB1, HUB2 eller HUB3 og tilknyttes ikke Kayīs eller Madboderne. Gæsten vælger HUB, portioner og tilgængelig afhentningstid, betaler forud og ser sin særskilte ordrebekræftelse og historik. Køkkenet ser kun ordrer med serververificeret betaling, summerer portioner og ændrer status fra betalt til klar og afhentet. Én betaling svarer til én bestilling. Kun den betalende bruger ser sin ordrebekræftelse; personale begrænses til tildelte HUBs, administratorer har adgang til alle.
+
+**Demonstrationsantagelser, ikke virksomhedsdata:** retter og beskrivelser er fiktive; 65 kr. pr. portion, hverdage, afhentning 15–17 i intervaller på 30 minutter, bestillingsfrist 30 minutter og i dag plus syv kalenderdage er testværdier, som skal afklares. De konfigureres pr. HUB i `takeaway_settings`. Eksisterende frokostbetalinger og takeaway holdes adskilt. Bekræftelse kræver serververifikation af gatewayens betaling, beløb og reference.
+
+### Kombineret køb
+
+Gæsten kan vælge takeaway som et frivilligt tillæg til frokost eller købe takeaway separat. Ved samlet køb vælges én selvstændig afhentningsdato og ét tidspunkt i kantinen i frokostsalgsstedets HUB; takeaway tilføjes ikke automatisk til alle frokostdage. Backend kontrollerer tilgængelighed, antal og pris. Én verificeret betaling giver særskilte frokostbilletter og én takeaway-ordrebekræftelse; personalet ser kun betalte ordrer.
+
+### Visuelle bekræftelser
+
+Frokost og takeaway deler en kant-til-kant-baggrund med tydelig rolig bevægelse og berøringsreaktion for serververificerede aktive beviser. Takeaway anvender backendens dato i Europe/Copenhagen: betalt eller klar på afhentningsdatoen er aktiv; fremtidige, tidligere og afhentede ordrer er neutrale. Afhentede ordrer kan ikke se aktive ud. Takeaway bruger ikke frokostens lukketid. Brugeren vælger afhentningsdato før tidspunkt via samme komponent i begge købsflows. Reduced motion respekteres.
+
+Dagligt farveskift, animation og interaktion kan gøre statiske screenshots lettere at opdage; de forhindrer ikke skærmoptagelse, genbrug eller andet misbrug.
+
+### Afventende betaling og profil (POC-afslutning)
+Gæsten kan genoptage et afventende betalingsforsøg eller bede backend afslutte det. Backend skal kontrollere gateway, betalingsreference, beløb, valuta og eventuel opkrævning før et nyt forsøg tillades. Ukendt status forbliver afventende. Mine køb opdeles i aktive, kommende og historik; kombinerede køb har én betalingskvittering.

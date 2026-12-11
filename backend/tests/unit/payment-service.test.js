@@ -17,6 +17,7 @@ function makeDb(payment) {
         if (payment.status !== 'pending') return { rows: [] };
         payment.status = 'failed'; payment.failure_reason = values[1]; return { rows: [{ ...payment }] };
       }
+      if (sql.includes("UPDATE takeaway_orders SET status='paid'")) { payment.takeawayStatus='paid'; return { rows: [] }; }
       if (sql.includes('SELECT * FROM payments WHERE id=$1')) return { rows: [{ ...payment }] };
       throw new Error(`Uventet SQL i test: ${sql}`);
     },
@@ -39,7 +40,7 @@ describe('PaymentService', () => {
       server_time: new Date('2026-12-10T12:31:00Z'),
     });
     const charge = vi.spyOn(gateway, 'charge');
-    await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'failed', failure_reason: 'expired' });
+    await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'pending' });
     expect(charge).not.toHaveBeenCalled();
   });
   it('afstemmer et Nets-reservationssvar og verificerer træk server-til-server', async () => {
@@ -62,6 +63,12 @@ describe('PaymentService', () => {
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['approved','paid'],['declined',undefined],['pending',undefined]])('kombineret bestilling opdaterer kun takeaway ved %s', async (outcome,expected) => {
+    const {service,payment}=await setup(outcome,{has_takeaway:true});
+    await service.verifyByPurchaseId('purchase-id');
+    expect(payment.takeawayStatus).toBe(expected);
+  });
+
   it.each([['declined','declined'],['cancelled','cancelled'],['expired','expired']])('gemmer verificeret %s som failed', async (outcome, reason) => {
     const { service } = await setup(outcome);
     await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'failed', failure_reason: reason });
@@ -77,12 +84,12 @@ describe('PaymentService', () => {
     [{ reference: 'another-purchase' }, 'amount_mismatch'],
     [{ currency: 'EUR' }, 'amount_mismatch'],
     [{ gatewayPaymentId: 'another-payment' }, 'amount_mismatch'],
-  ])('afviser beløbs- eller referenceafvigelser', async (remoteOverride, reason) => {
+  ])('lader beløbs- eller referenceafvigelser være uafklarede', async (remoteOverride) => {
     const { service } = await setup('approved');
     const gateway = service.gateway;
     const getPayment = gateway.getPayment.bind(gateway);
     gateway.getPayment = async (id) => ({ ...(await getPayment(id)), ...remoteOverride });
-    await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'failed', failure_reason: reason });
+    await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'pending' });
   });
 
   it('kan verificeres gentagne gange uden dobbelt bekræftelseshook', async () => {

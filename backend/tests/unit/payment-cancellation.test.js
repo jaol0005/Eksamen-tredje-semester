@@ -1,0 +1,12 @@
+import {describe,it,expect,vi} from 'vitest';
+import {resolvePendingCancellation} from '../../src/modules/payments/pending.routes.js';
+const p={id:'local-id',gateway_payment_id:'remote-id',gateway_reference:'order-id',amount_ore:6500};
+const remote=(status,extra={})=>({gatewayPaymentId:'remote-id',reference:'order-id',amountOre:6500,currency:'DKK',chargedAmountOre:0,reservedAmountOre:0,status,...extra});
+describe('sikker afslutning af betalingsforsøg',()=>{
+ it('bekræfter afvisning uden at starte et nyt betalingsforsøg',async()=>{const gateway={getPayment:vi.fn().mockResolvedValue(remote('declined')),terminate:vi.fn()};expect(await resolvePendingCancellation(gateway,p)).toBe('declined');expect(gateway.terminate).not.toHaveBeenCalled()});
+ it('afslutter en åben checkout og kontrollerer status igen',async()=>{const gateway={getPayment:vi.fn().mockResolvedValueOnce(remote('pending')).mockResolvedValueOnce(remote('cancelled')),terminate:vi.fn().mockResolvedValue()};expect(await resolvePendingCancellation(gateway,p)).toBe('cancelled');expect(gateway.getPayment).toHaveBeenCalledTimes(2)});
+ it('annullerer reservation og kræver bekræftelse',async()=>{const gateway={getPayment:vi.fn().mockResolvedValueOnce(remote('reserved',{reservedAmountOre:6500})).mockResolvedValueOnce(remote('cancelled')),cancelReservation:vi.fn().mockResolvedValue()};expect(await resolvePendingCancellation(gateway,p)).toBe('cancelled');expect(gateway.cancelReservation).toHaveBeenCalledWith('remote-id',6500,'cancel-local-id')});
+ it.each(['unknown','charged'])('bevarer uklar eller opkrævet status %s',async(status)=>{await expect(resolvePendingCancellation({getPayment:vi.fn().mockResolvedValue(remote(status))},p)).rejects.toMatchObject({code:'PAYMENT_UNCERTAIN'})});
+ it('afviser timeout og uafklaret reservation',async()=>{await expect(resolvePendingCancellation({getPayment:vi.fn().mockRejectedValue(Error())},p)).rejects.toMatchObject({code:'PAYMENT_UNCERTAIN'});const gateway={getPayment:vi.fn().mockResolvedValue(remote('reserved',{reservedAmountOre:6500})),cancelReservation:vi.fn().mockResolvedValue()};await expect(resolvePendingCancellation(gateway,p)).rejects.toMatchObject({code:'PAYMENT_UNCERTAIN'})});
+ it('afviser forkert beløb og allerede opkrævet betaling',async()=>{for(const r of [remote('pending',{amountOre:1}),remote('cancelled',{chargedAmountOre:6500})])await expect(resolvePendingCancellation({getPayment:vi.fn().mockResolvedValue(r)},p)).rejects.toMatchObject({code:'PAYMENT_UNCERTAIN'})});
+});

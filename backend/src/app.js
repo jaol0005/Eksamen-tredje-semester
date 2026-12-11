@@ -15,7 +15,9 @@ import userAdminRoutes from './modules/users/admin.routes.js';
 import catalogAdminRoutes from './modules/catalog/admin.routes.js';
 import locationRoutes from './modules/locations/routes.js';
 import lunchRoutes from './modules/lunch/guest.routes.js';
+import takeawayRoutes from './modules/takeaway/routes.js';
 import webhookRoutes from './modules/payments/webhook.routes.js';
+import pendingRoutes from './modules/payments/pending.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -42,7 +44,9 @@ app.use('/api', userAdminRoutes);
 app.use('/api', catalogAdminRoutes);
 app.use('/api', locationRoutes);
 app.use('/api', lunchRoutes);
+app.use('/api', takeawayRoutes);
 app.use('/api', webhookRoutes);
+app.use('/api', pendingRoutes);
 app.use((_request, _response, next) => next(Object.assign(new Error('Endpointet findes ikke.'), { status: 404, code: 'NOT_FOUND' })));
 app.use(errorHandler);
 

@@ -9,7 +9,7 @@ import { config } from '../../config.js';
 import { danishDate } from '../../lib/time.js';
 
 const router = Router();
-const purchaseInput = z.object({ outletId: z.string().uuid(), productId: z.string().uuid(), method: z.enum(['card', 'apple_pay', 'mobilepay']).default('card'), internalCount: z.number().int().min(0).max(1).optional(), externalCount: z.number().int().min(0).max(20).optional(), requestKey: z.string().min(12).max(100).optional(), serviceDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1).max(8).optional() }).strict();
+const purchaseInput = z.object({ outletId: z.string().uuid(), productId: z.string().uuid(), method: z.enum(['card', 'apple_pay', 'mobilepay']).default('card'), internalCount: z.number().int().min(0).max(1).optional(), externalCount: z.number().int().min(0).max(20).optional(), requestKey: z.string().min(12).max(100).optional(), serviceDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1).max(8).optional(), takeaway:z.object({quantity:z.number().int().min(1).max(20),pickupAt:z.string().datetime({offset:true})}).strict().optional() }).strict();
 const idInput = z.object({ purchaseId: z.string().uuid() }).strict();
 
 router.get('/products', authenticate, requireRole('guest'), async (request, response) => {
@@ -59,7 +59,8 @@ router.get('/lunch/purchases/:purchaseId/checkout', authenticate, requireRole('g
 router.get('/lunch/purchases/:purchaseId', authenticate, requireRole('guest'), validate(idInput, 'params'), async (request, response) => response.json(await purchaseById(request.auth.user, request.params.purchaseId)));
 router.post('/lunch/purchases/:purchaseId/verify', authenticate, requireMutationProtection, requireRole('guest'), validate(idInput, 'params'), async (request, response) => {
   await verifyPurchase(request.auth.user, request.params.purchaseId);
-  return response.json(await purchaseById(request.auth.user, request.params.purchaseId));
+  const purchase = await purchaseById(request.auth.user, request.params.purchaseId);
+  return response.json(purchase.status==='confirmed'&&purchase.takeaway ? {...purchase,overviewTheme:dailyTheme()} : purchase);
 });
 
 router.get('/lunch/purchases/:purchaseId/receipt', authenticate, requireRole('guest'), validate(idInput, 'params'), async (request, response) => {

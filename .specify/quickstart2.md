@@ -82,3 +82,21 @@ Forventet: tærsklen `p(95)<2000` er opfyldt ved 30 iterationer/min (mod `FakePa
   ordered_at_local < '2026-10-01'` → 1128 og 4510000.
 - Testbestillingerne fra trin 3 står med `source='App'`, `is_test=true`, HUB og gæstetype.
 - `INSERT` som `tableau_reader` → permission denied.
+
+## Lokal POC (testdata)
+
+1. Log ind som gæst, åbn **Takeaway**, vælg HUB, antal og en af de viste afhentningstider.
+2. Kontrollér den fiktive ret og totalen; betal via konfigureret Fake eller Nets Sandbox. Ordrebekræftelsen vises kun efter serververifikation.
+3. Find bestillingen under Profil. Log ind som administrator og åbn køkkenoversigten under Profil; vælg samme HUB og dato, og markér den betalte ordre klar og derefter afhentet.
+4. Fiktive retter koster 65 kr./portion. Demotider er hverdage 15–17, 30 minutters slots og 30 minutters frist; de er konfigurerbare i `takeaway_settings` og skal bekræftes med virksomheden. Ingen kortoplysninger anvendes i Fake. Til Nets anvendes kun testkort.
+
+Nets-betaling for takeaway skal verificeres manuelt med Sandbox-konto og testkort; en tidligere succesfuld Nets-frokostbetaling dokumenterer ikke automatisk takeaway-flowet.
+
+Personalerollen skal være knyttet til et salgssted i den pågældende HUB via eksisterende `staff_outlets`; en administrator kan demonstrere alle HUBs. Køkkenoversigten viser ikke afventende eller afviste betalingsforsøg.
+
+### Samlet køb
+
+Åbn Frokost, vælg HUB og salgssted, vælg frokostdatoer og aktivér **Tag aftensmaden med hjem**. Vælg takeaway-portioner, separat afhentningsdato og tidspunkt. Kontrollér totalen og betal én gang. Den samlede bekræftelse linker til takeaway-ordren og Profil med frokostbilletter. Afhentningen er i HUB-kantinen også ved frokost hos Kayīs eller Madboderne.
+
+### Individuel POC
+Se projektets README for Docker-opstart, demo-login, lokale URL’er og valg mellem Fake og Nets Sandbox. Afventende betalinger kan genoptages eller afsluttes; ukendt gatewaystatus forbliver afventende.

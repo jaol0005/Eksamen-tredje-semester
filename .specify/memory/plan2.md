@@ -250,3 +250,15 @@ og dokumentation; planens teststatus opdateres først, når der foreligger dokum
 ## Opdatering efter virksomhedsafklaring 10. december 2026
 
 Fase 2 planlægges med dagens ret i kantinen i hver af HUB1–3, antal portioner og valg af afhentningsdag/-tidspunkt. Én ordresnapshot gemmer ret, pris og antal, så senere menu- og prisændringer ikke ændrer betalte ordrer. Køkkenet ser kun betalte ordrer og summer pr. HUB, dag og tidspunkt. Fase 1-betaling genbruges. Pris, frister og menuindhold er antagelser til afklaring; intern betaling for eksterne er et åbent spørgsmål. Tidligere beskrivelser af katalog, flere forskellige retter i én ordre og afhentning uden for kantinen udgår, mens øvrige rolle-, status- og rapporteringskrav bevares.
+
+## Lokal POC efter feedback 10. december 2026
+
+Én konfigurerbar fiktiv demonstrationsret pr. HUB gemmes i `takeaway_settings`; hver betalt bestilling gemmer selvstændigt ret, pris, antal, betaling og afhentningstid. `takeaway_orders` knytter ordren til en genbrugt payment med `purpose=takeaway`; ordre og betalingsopdatering sker transaktionelt efter serververificering. Personale afgrænses af eksisterende rolle og HUB-tilknytning. Migration 006 er additiv og bevarer historiske frokostdata. Fiktive testpriser, tider og frister er ikke bekræftet af virksomheden.
+
+### Frokost og takeaway i én betaling
+
+Den eksisterende frokostbetaling kan dele betalings-id med én takeaway-ordre. Pris og afhentningstid valideres i samme databasetransaktion som frokostens snapshot. Betalingsverificering markerer takeaway betalt i samme transaktion som betalingen. Frokostbilletter udstedes via eksisterende statuskontrol. Rapporteringsviewet for takeaway holdes adskilt fra frokostens portionslinjer, mens payments er den samlede transaktion.
+
+### Visuel opdatering
+
+En fælles Expo/React Native-baggrund bruges af aktive frokostbilletter og aktive takeaway-ordrer. Serveren leverer visualStatus og tema for afhentningsdatoen; klienten genkontrollerer status løbende og viser ingen aktiv bekræftelse ved forbindelsesfejl. Fælles komponent vælger afhentningsdato og derefter tidspunkt.

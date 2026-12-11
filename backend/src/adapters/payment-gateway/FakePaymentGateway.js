@@ -20,7 +20,7 @@ export class FakePaymentGateway {
     const gatewayPaymentId = `fake_${randomUUID()}`;
     const state = { gatewayPaymentId, reference: payment.reference, amountOre: payment.amountOre, outcome, status: 'pending', chargeKey: null };
     this.#payments.set(gatewayPaymentId, state);
-    const checkoutUrl = new URL(`/fake-checkout/${gatewayPaymentId}?purchaseId=${encodeURIComponent(payment.reference)}`, config.PUBLIC_WEB_URL).toString();
+    const checkoutUrl = new URL(`/fake-checkout/${gatewayPaymentId}?purchaseId=${encodeURIComponent(payment.reference)}&purpose=${payment.purpose === 'takeaway' ? 'takeaway' : 'lunch'}`, config.PUBLIC_WEB_URL).toString();
     return { gateway: 'fake', gatewayPaymentId, checkoutUrl, status: 'pending' };
   }
 
@@ -49,4 +49,11 @@ export class FakePaymentGateway {
     payment.status = 'charged';
     return { status: 'charged', chargedAmountOre: payment.amountOre, reference: payment.reference, currency: 'DKK' };
   }
+
+  async terminate(gatewayPaymentId) {
+    const payment=this.#payments.get(gatewayPaymentId);
+    if(!payment||payment.status==='charged') throw Object.assign(new Error('Betalingen kan ikke annulleres.'),{code:'GATEWAY_CONFLICT'});
+    payment.outcome='cancelled';
+  }
+  async cancelReservation(gatewayPaymentId) { return this.terminate(gatewayPaymentId); }
 }

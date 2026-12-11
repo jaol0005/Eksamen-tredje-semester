@@ -1,10 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Madkastellet Kantineplatform – kerne og frokost (fase 1)
+  title: Madkastellet Kantineplatform – frokost og takeaway
   version: 0.1.0
   description: |
-    Kontrakt for fase 1 og den fælles kerne (Constitution 2.1.0, lokalt godkendt arbejdsgrundlag; princip 8 og 12).
-    Takeaway-endpoints står i openapi-takeaway.yaml. Begge flettes ind i backend/openapi.yaml.
+    Kontrakt for den fælles kerne, frokost og takeaway.
     Alle beløb er heltal i øre. Alle tidspunkter er ISO 8601 i UTC; datoer (serviceDate) er dansk dato.
     Fejl har altid formatet Error med en dansk message.
 servers:
@@ -19,11 +18,139 @@ tags:
   - name: locations
   - name: catalog
   - name: lunch
+  - name: takeaway
   - name: payments
   - name: admin
   - name: health
 
 paths:
+  /payments/pending:
+    get:
+      tags: [payments]
+      summary: Hent egne afventende betalingsforsøg til genoptagelse
+      responses:
+        '200': { description: Liste med paymentId, gateway, amountOre, checkoutUrl og purchaseId eller orderId }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /payments/{id}/cancel:
+    post:
+      tags: [payments]
+      summary: Afslut et uafsluttet betalingsforsøg efter serverkontrol hos gateway
+      description: Ukendt status eller kommunikationsfejl forbliver afventende. Bekræftede betalinger annulleres ikke.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Kontrolleret betalingsstatus og eventuel afslutningsårsag }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /takeaway/menus:
+    get:
+      tags: [takeaway]
+      summary: Aktive fiktive dagens retter og priser pr. HUB
+      responses:
+        '200': { description: Liste med hubId, code, hub, dish, description og unitPriceOre }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /takeaway/slots:
+    get:
+      tags: [takeaway]
+      summary: Tilgængelige afhentningstidspunkter i UTC
+      parameters:
+        - { name: hubId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Liste med pickupAt }
+        '400': { $ref: '#/components/responses/Error' }
+  /takeaway/orders:
+    post:
+      tags: [takeaway]
+      summary: Opret idempotent bestilling og betalingsforsøg; prisen beregnes af serveren
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [hubId, quantity, pickupAt, requestKey]
+              properties:
+                hubId: { type: string, format: uuid }
+                quantity: { type: integer, minimum: 1, maximum: 20 }
+                pickupAt: { type: string, format: date-time }
+                requestKey: { type: string, minLength: 12, maxLength: 100 }
+      responses:
+        '201': { description: Afventende betalingsforsøg }
+        '200': { description: Eksisterende idempotent betalingsforsøg }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /takeaway/orders/mine:
+    get:
+      tags: [takeaway]
+      summary: Aktuelle brugers takeaway-bestillinger
+      responses:
+        '200': { description: Bestillinger med betaling og status }
+  /takeaway/orders/{id}:
+    get:
+      tags: [takeaway]
+      summary: Egen bestilling med historisk pris og serverbestemt visuel status
+      description: visualStatus er unpaid, upcoming, active, past eller collected. Kun en betalt, ikke afhentet ordre på afhentningsdatoen får dagens theme. Datoen beregnes i Europe/Copenhagen.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Bestilling }
+        '404': { $ref: '#/components/responses/Error' }
+  /takeaway/orders/{id}/checkout:
+    get:
+      tags: [takeaway]
+      summary: Offentlig Nets checkout-nøgle og betalings-id for egen afventende bestilling
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Checkout-konfiguration; ingen hemmelig nøgle }
+        '404': { $ref: '#/components/responses/Error' }
+  /takeaway/orders/{id}/verify:
+    post:
+      tags: [takeaway]
+      summary: Verificér betaling hos betalingsgateway; bekræft ordren kun ved godkendt betaling
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Bestilling med paymentStatus og orderStatus }
+        '404': { $ref: '#/components/responses/Error' }
+  /staff/takeaway:
+    get:
+      tags: [takeaway]
+      summary: Betalte bestillinger for autoriseret personales HUB og dato
+      parameters:
+        - { name: hubId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Bestillinger og portionsantal }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /staff/takeaway/{id}/status:
+    post:
+      tags: [takeaway]
+      summary: Autoriseret personale ændrer paid til ready og derefter collected
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [ready, collected] }
+      responses:
+        '200': { description: Status ændret }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
   /health:
     get:
       tags: [health]
@@ -290,11 +417,14 @@ paths:
           csrfToken: []
         - bearerAuth: []
       tags: [lunch]
-      summary: Start samlet køb af frokoster til en gæst og eventuelle ledsagere
+      summary: Start køb af frokoster og eventuelt én takeaway-bestilling med samlet betaling
       description: |
         Antal interne og eksterne frokoster og priser valideres og beregnes af serveren. price, amount og guestType
         giver 400. Har gæsten allerede en afventende frokostbetaling til samme salgssted,
         returneres den (200) i stedet for en ny (201), indtil status er afklaret.
+        Valgfri takeaway afhentes i kantinen i salgsstedets HUB. Backend validerer dato, tidspunkt og antal
+        og beregner begge priser; der oprettes én payment, særskilte frokostbilletter og én takeaway-ordre.
+        Produkterne bekræftes kun efter serververificeret betaling. Gentagelser genbruger samme betaling.
       requestBody:
         required: true
         content:
@@ -311,6 +441,13 @@ paths:
                 serviceDates: { type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: { type: string, format: date }, description: I dag og op til syv kalenderdage frem }
                 internalCount: { type: integer, minimum: 0, maximum: 1, description: Kun én verificeret intern gæst kan få intern pris. }
                 externalCount: { type: integer, minimum: 0, maximum: 20, description: Eksterne ledsagere til ekstern pris. }
+                takeaway:
+                  type: object
+                  additionalProperties: false
+                  required: [quantity, pickupAt]
+                  properties:
+                    quantity: { type: integer, minimum: 1, maximum: 20 }
+                    pickupAt: { type: string, format: date-time, description: Et selvstændigt valgt ledigt afhentningstidspunkt i HUB-kantinen. }
       responses:
         '201': { description: Oprettet, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseStarted' } } } }
         '200': { description: Eksisterende afventende betaling, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseStarted' } } } }
@@ -361,7 +498,7 @@ paths:
         - bearerAuth: []
       tags: [lunch]
       summary: Bed backenden verificere betalingen hos Nets (FR-007)
-      description: Klienten kan ikke selv melde betalingen gennemført; kaldet udløser kun PaymentService.verify().
+      description: Klienten kan ikke selv melde betalingen gennemført; kaldet udløser kun PaymentService.verify(). Ved bekræftet kombineret køb returneres overviewTheme med serverens dagsfarver til en betalingsoversigt, der ikke er en billet.
       responses:
         '200': { description: Status efter verificering, content: { application/json: { schema: { $ref: '#/components/schemas/Purchase' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }

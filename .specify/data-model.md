@@ -121,3 +121,9 @@ er aldrig bevis på betaling.
 ## Virksomhedsafklaring 10. december 2026
 
 Planlagt model: én menu for dagens ret pr. HUB og dato, med navne-/beskrivelsessnapshot på ordrelinjen. Bestillingen har præcis én linje og et portionsantal; afhentningssted er kantinen i den valgte HUB. Der kræves ikke et produktkatalog til gæsten. Pris og frister er foreløbige antagelser og skal afklares. Ingen migration er kørt.
+
+## Takeaway-POC – tilføjelse 11. december 2026
+
+`takeaway_settings` har én konfigurerbar demonstrationsret, ørepris, tidsinterval, slotlængde og frist pr. HUB. `takeaway_orders` gemmer unikt betalings-id, ejer, HUB, ordrenummer, snapshots af ret, antal og enhedspris, total, afhentningstid og ordrestatus (`pending`, `paid`, `ready`, `collected`, `failed`). `payments.purpose` adskiller frokost og takeaway; betalingen har status uafhængigt af produktionsstatus. `reporting.v_takeaway_orders` indeholder separate transaktioner og portionsantal og kan sammenstilles med frokostdata. Alle tider lagres med tidszone; lokal kalender bruger Europe/Copenhagen. Migration 006 bevarer eksisterende historik.
+
+En kombineret bestilling anvender samme `payments.id` på én `lunch_purchases` og én `takeaway_orders`; betalingens `amount_ore` er den samlede pris, mens frokostbilletter og takeaway-ordren gemmer hver sin pris og historiske enhedspriser. Én betaling er én transaktion. Frokost- og takeaway-linjer skal summeres separat uden at summere betalingens total igen.

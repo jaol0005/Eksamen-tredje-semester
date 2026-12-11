@@ -20,6 +20,10 @@ export async function seedDatabase(db = pool) {
       for (const outletName of hub.outlets) await client.query(`INSERT INTO outlets(hub_id,name) VALUES($1,$2)
         ON CONFLICT(hub_id,name) DO UPDATE SET active=true`, [rows[0].id, outletName]);
     }
+    await client.query(`INSERT INTO takeaway_settings(hub_id,dish,description,unit_price_ore)
+      SELECT id,CASE code WHEN 'HUB1' THEN 'Dagens grønne gryde' WHEN 'HUB2' THEN 'Dagens pastaret' ELSE 'Dagens varme ret' END,
+        'Fiktiv demonstrationsret – den faktiske menu afklares med Madkastellet.',6500
+      FROM hubs WHERE code IN ('HUB1','HUB2','HUB3') ON CONFLICT DO NOTHING`);
     const existingProduct = await client.query("SELECT id FROM products WHERE kind='lunch' AND name='Frokost' LIMIT 1");
     const productId = existingProduct.rows[0]?.id ?? (await client.query(`INSERT INTO products(kind,name,description)
       VALUES('lunch','Frokost','Dagens frokost fra Madkastellet') RETURNING id`)).rows[0].id;

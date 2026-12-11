@@ -69,3 +69,32 @@ I en isoleret FakePaymentGateway-database bestod test af lokal midnat, kl. 08.18
 ### Fase 1 – afsluttende billetgyldighed
 
 Brugeren har manuelt verificeret registrering, e-mailverificering, intern pris, Nets Sandbox-betaling, forudbestilling og morgenkøb. I isoleret Fake-miljø er morgenkøb efterfulgt af aktiv billet med dagens tema, fremtidig neutral billet, udløb, lukkedage samt lokal midnat og sommertid testet. Aktivering fra midnat er vores fortolkning af ønsket om heldagsgyldighed. Fuld Nets-regression for alle fejlsituationer kræver fortsat manuel test.
+
+### Takeaway POC, 11. december 2026
+
+Isoleret Fake-test: HUB-retter, tider, antal- og prisvalidering, idempotent oprettelse, adgang, betaling, historik, køkkenets betalte ordrer og gyldige statusovergange. Separat statuskontrol: afventende, afvist, godkendt og gentagen verificering. Mobilbrowser 390×844: fiktiv registrering, HUB2, to portioner, tid, Fake-betaling og ordrebekræftelse. Nets takeaway, iOS/Android-enheder og personlig virksomhedsaccept kræver manuel test.
+
+Afsluttende regression mod fase 2-API: 40 backend-enhedstests, frontend-typecheck, OpenAPI-YAML, isoleret morgenkøb og billetgrænser samt isoleret takeaway-test med ejerskabs- og køkkenkontrol bestået. Alle fire hovedservices meldte healthy efter genstart. Browserens Fake-test dækker en mobil viewport; Native iOS/Android og takeaway via Nets kræver fortsat manuel kontrol.
+
+### Kombineret frokost og takeaway
+
+Isoleret Fake-backendtest kontrollerer serverberegnet total, to frokostdage og én selvstændig afhentning, pris-/antals-/tidsvalidering, idempotens og separate bekræftelser. Mobilbrowser 390×844: Takeaway fra navigation og forside, Kayīs, kombineret køb og særskilt takeaway-bekræftelse. Nets Sandbox for den samlede bestilling kræver manuel test.
+
+Supplerende regression: alle tre købsformer blev gennemført i mobilbrowser med Fake. Det kombinerede køb blev kontrolleret i købshistorik og køkkenoversigt; afventende og afvist kombineret betaling blev kontrolleret i betalingstests. 43 backendtests og frontend-typecheck bestod. Fysisk mobil, PWA-opdatering af en allerede installeret app og kombineret Nets Sandbox-betaling mangler manuel kontrol.
+
+### Levende betalingsbaggrund
+
+Isoleret mobilbrowser 390×844: aktiv frokost og takeaway viste skærmdækkende former; CSS-transform ændrede sig automatisk. Klik på frokostens kort blev afprøvet. Backendtest kontrollerede, at afhentet takeaway mister aktivt tema. Visuelle screenshots blev gennemgået. Animation og farveskift gør statiske screenshots lettere at opdage, men forhindrer ikke skærmoptagelser eller anden kopiering. Fysisk iOS/Android og manuel Nets-test er åbne.
+
+### Manuel Nets-test og afvist betaling
+
+Brugeren har manuelt gennemført takeaway og en samlet Nets Sandbox-betaling på 160,95 kr.; betaling og takeaway-bekræftelse fungerede. En afvist Nets-betaling er endnu ikke dokumenteret som manuelt gennemført.
+
+Nexis officielle [testkort](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-card-processing/) angiver Visa 4925 0000 0000 0087 til en fejlet reservation; brug fremtidig udløbsdato og tre valgfrie CVC-cifre i testmiljøet. Nexis [Embedded Checkout-guide](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/web-integration/integrate-checkout-on-your-website-embedded/) beskriver `payment-completed` ved gennemført betaling. Vores app går videre på dette event og spørger altid backend. Guiden fastslår ikke, at en afvisning udsender dette event; afvisningen kan derfor blive vist i Nets-formularen og kræver en separat manuel Sandbox-kontrol. Appens egen røde fejlside skal testes med FakePaymentGateway, når backend rapporterer `failed`; en afventende status giver ingen gyldig billet.
+
+Isoleret mobilbrowsertest med Fake: kombineret køb med to frokostdatoer viste samlet beløb og separate kort; direkte links åbnede en frokostbillet og takeaway-bestillingen. Afvist Fake-betaling gav rød fejlskærm, sur smiley og mulighed for nyt forsøg uden aktiv billet. Manuel Nets-test med afvisningskortet er fortsat åben.
+
+### Manuel tilbagemelding 11. december 2026
+Ejeren har manuelt gennemført kombineret Nets Sandbox-betaling på 160,95 kr., kontrolleret takeawaybekræftelsen og testet et afvist Nets-testkort. Nets viste afvisningen i betalingsformularen; betalingsforsøget forblev derefter åbent. Sikker afslutning, genoptagelse og fornyet forsøg med faktisk Nets Sandbox kræver en separat manuel regressionstest. Ingen rigtige betalinger er anvendt.
+
+Automatisk POC-kontrol: 50 backend-enhedstests bestået, herunder syv tests af sikker afslutning af afventende betaling. Isolerede Fake-tests bestod for genoptagelsesoplysninger, annullering, nyt forsøg, verificering, idempotens, kombineret køb, køkkenstatus og adgangskontrol. Profilfaner, indstillinger og køkkenoversigt blev åbnet i browser ved 390 px. Testprofilen havde ingen aktive eller kommende billetter; direkte åbning af disse kort skal derfor stadig afprøves manuelt. Faktisk genoptagelse og annullering hos Nets skal verificeres manuelt. Tidligere manuelle Nets-resultater ændres ikke af Fake-testene.
