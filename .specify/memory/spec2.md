@@ -58,8 +58,7 @@ Tal fra interviewet er **Madkastellets estimater** (C5).
 
 ### User Story 1 – Gæsten bestiller og betaler takeaway til et afhentningstidspunkt (Priority: P1)
 
-En gæst åbner appen på web/PWA eller en forberedt native platform, vælger takeaway, lægger en
-eller flere retter i kurven, vælger afhentningsdag og -tidspunkt og betaler med testkort gennem
+En gæst åbner appen på web/PWA eller en forberedt native platform, vælger HUB, antal portioner af dagens ret, afhentningsdag og -tidspunkt og betaler med testkort gennem
 Nets/Nexi testmiljø. Når backenden har verificeret betalingen, vender gæsten sikkert tilbage til
 appen, som viser en digital ordrebekræftelse med ordrenummer, retter, afhentningssted og
 afhentningstidspunkt. FakePaymentGateway bruges til tests og offline demo og vises særskilt som
@@ -72,7 +71,7 @@ betale"), AFG, C2, C4, C7, C8, C12.
 **Why this priority**: Uden bestilling og betaling er der ingen takeaway. At gæsten vælger et
 afhentningstidspunkt på forhånd, er det, der gør det muligt for køkkenet at planlægge.
 
-**Independent Test**: Log ind som testgæst, bestil to forskellige retter til et
+**Independent Test**: Log ind som testgæst, bestil to portioner af dagens ret til et
 afhentningstidspunkt senere i dag, gennemfør Nets/Nexi testkortbetaling og kontrollér sikker
 tilbagevenden samt ordrebekræftelsen efter backendverificering. Afvis og annullér en betaling,
 afprøv afventende status og FakePaymentGateway offline; kontrollér at der ikke vises en
@@ -80,7 +79,7 @@ uretmæssig bekræftelse eller oprettes en betalt bestilling.
 
 **Acceptance Scenarios**:
 
-1. **Given** en logget ind gæst med standard-HUB, **When** gæsten vælger retter, et ledigt
+1. **Given** en logget ind gæst med standard-HUB, **When** gæsten vælger antal portioner, et ledigt
    afhentningstidspunkt og gennemfører betalingen, og Nets bekræfter den over for backenden,
    **Then** viser appen en ordrebekræftelse med teksten "Testbetaling", ordrenummer, retter og
    antal, beløb, afhentningssted og afhentningstidspunkt i dansk tid.
@@ -295,8 +294,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 - **FR-003**: Gæsten SKAL kunne se takeaway-menuen for sin standard-HUB eller en anden valgt
   HUB med navn, beskrivelse og pris for gæstens bekræftede gæstetype. *Kilde: KD-TA (retter pr.
   HUB og specialiteter), KD-PRIS, C5.*
-- **FR-004**: Gæsten SKAL kunne lægge flere retter og flere styk af samme ret i én bestilling.
-  *Kilde: KD-TA (ca. 2,2 retter pr. onlinebetaling).*
+- **FR-004**: Gæsten SKAL kunne bestille én eller flere portioner af dagens ret i den valgte HUB. *Kilde: Madkastellet 10/12-2026.*
 - **FR-005**: Gæsten SKAL vælge afhentningssted, afhentningsdag og afhentningstidspunkt ud fra
   de tider, admin har sat for salgsstedet. Gæsten SKAL kunne bestille til i dag og til senere
   åbningsdage inden for den bestillingshorisont, admin har sat. *Kilde: INT (værdien ligger i
@@ -306,7 +304,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
   (planlægning), C7 (input valideres på serveren).*
 - **FR-007**: En bekræftet takeaway-bestilling SKAL kunne nås på **højst 4 trin** fra åbning af
   appen for en logget ind gæst med standard-HUB og et gemt eller forudfyldt betalingsmiddel:
-  (1) vælg retter og antal, (2) vælg afhentningsdag og -tidspunkt, (3) vælg betalingsmetode og
+  (1) vælg HUB og antal portioner af dagens ret, (2) vælg afhentningsdag og -tidspunkt, (3) vælg betalingsmetode og
   tryk "Betal", (4) godkend i Nets/Nexi testkortvinduet eller en anden aktiveret
   betalingsmetodes godkendelsesforløb. Ordrebekræftelsen vises derefter automatisk efter
   backendverificering. Første gang kortdata skal tastes ind, tæller indtastningen i Nets'
@@ -372,9 +370,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 
 #### Administration (kun stamdata)
 
-- **FR-023**: Admin SKAL kunne oprette, ændre og deaktivere takeaway-retter med priser pr.
-  gæstetype og angive, hvilke salgssteder der udleverer dem. En ændring MÅ IKKE ændre retter
-  eller beløb på betalte bestillinger. *Kilde: KD-TA, KD-PRIS, AFG, C7.*
+- **FR-023**: Admin SKAL kunne vedligeholde dagens ret pr. HUB og dag samt takeaway-priser pr. gæstetype. Ændringer MÅ IKKE ændre indhold eller beløb på betalte bestillinger. *Kilde: Madkastellet 10/12-2026, C7.*
 - **FR-024**: Admin SKAL for hvert takeaway-salgssted kunne angive afhentningsdage,
   afhentningstidsrum, længden af et afhentningsinterval, bestillingsfrist og
   bestillingshorisont. *Kilde: INT (planlægning), AFG.*
@@ -432,9 +428,7 @@ historiske takeaway-salg står som takeaway og ikke som mødemad.
 Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**, **Pris** og
 **Betaling**.
 
-- **Produkt** får en type (frokost eller takeaway) og for takeaway de salgssteder, der udleverer
-  retten. Fx *Dagens varme ret*, *Dagens vegetarret*, *Globetrotter*, *Sprout*, *Homebound*,
-  *Dagens kage*.
+- **Dagens takeaway-menu**: én dagens ret pr. HUB og dag; navn og pris kopieres til bestillingen.
 - **Pris**: beløb i øre pr. produkt og gæstetype med gyldighedsperiode (som i fase 1).
 - **Afhentningsopsætning**: pr. salgssted; afhentningsdage, tidsrum, intervallængde,
   bestillingsfrist og bestillingshorisont.
@@ -497,13 +491,8 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 
 ## Assumptions
 
-- Takeaway er aftensmad, der hentes samme dag efter frokost på et takeaway-salgssted i hver
-  HUB, som det fremgår af kassedataene. Hvilket salgssted i HUB1 der udleverer, er stamdata.
-- Prisen på takeaway er 40 kr. pr. stk. for alle gæster og alle retter, også *Dagens kage*,
-  ifølge Prisoversigt.xlsx ("Take away" 40 kr.). Kassedataene viser 4 kager i september, heraf
-  én solgt til 20 kr.; den betragtes som en undtagelse. Prisen gemmes alligevel pr. produkt og
-  gæstetype, så Madkastellet kan ændre kagens pris eller indføre en intern pris uden en
-  ændring i systemet.
+- Takeaway er dagens ret, som tilberedes og afhentes i kantinen i den valgte HUB (virksomhedsafklaring 10/12).
+- En testpris på 40 kr. pr. portion kan bruges som fiktiv antagelse. Faktiske priser og eventuel gæstetyperabat skal bekræftes.
 - Afhentning sker i intervaller på 15 minutter, bestillingsfristen er kl. 14.00 samme dag, og
   horisonten er 5 åbningsdage frem. Værdierne er testdata og ændres af admin.
 - Der er ingen kapacitetsgrænse pr. afhentningsinterval i fase 2; ca. 51 retter pr. dag
@@ -514,7 +503,7 @@ Genbruges fra fase 1: **Bruger**, **Lejer**, **HUB**, **Salgssted**, **Produkt**
 - Personalet udleverer takeaway som i dag; den eneste nye handling er et tryk på "Klar" og
   "Udleveret" i oversigten. Hvordan bestillinger findes og udleveres i dag, er ikke kortlagt
   i BPMN as-is, som kun dækker frokostbetalingen.
-- Testdata ved opstart dækker takeaway-retterne fra kassedataene, afhentningsopsætning for
+- Testdata ved opstart dækker fiktiv dagens ret, afhentningsopsætning for
   HUB1–3 og en personalekonto pr. HUB (C10).
 - Nets/Nexi testkortbetaling er tilgængelig; Apple Pay og MobilePay regnes ikke for aktiveret,
   før udbyderen og virksomhedens aftaler tillader dem. FakePaymentGateway kan bruges til tests og
@@ -573,3 +562,11 @@ Madkastellet, før planen skrives._
 | Køb skal kunne fordeles på medarbejdere og gæster | PF | FR-008, FR-026 |
 | Takeaway må ikke få sin egen betalingsløsning | AFG, C8 | FR-001, FR-002, FR-032 |
 | Sikker betaling og takeaway på tværs af web og mobil | C2, C7, C12 | US1, FR-002, FR-009–FR-014, FR-030–FR-036, SC-009–SC-015 |
+
+## Virksomhedens afklaringer 10. december 2026
+
+Takeaway afhentes i kantinen i HUB1, HUB2 eller HUB3 og er altid dagens ret, tilberedt i den pågældende HUB. Gæsten vælger antal portioner, dag og tidspunkt; køkkenet ser betalte bestillinger og summerede portioner. Tidligere omtale af flere forskellige retter, et katalog på 10 varer eller afhentning i andre salgssteder er historisk og erstattes af denne afklaring.
+
+Interne gæster er ansatte hos lejervirksomheder; virksomheden kan ikke dele medarbejdermailadresser. Demonstration bruger fiktive personer og domæner. Eksterne gæster er normalt sammen med en intern gæst, og få forventes selv at bruge appen. Om en intern gæst kan betale for eksterne gæster er uafklaret og implementeres ikke som et fast krav. Logo afventes fra marketing.
+
+**Antagelser til afklaring:** takeaway-pris pr. gæstetype, bestillingsfrist, afhentningsintervaller og dagens menuindhold er ikke bekræftet. Tidligere demopriser og klokkeslæt er kun testdata.

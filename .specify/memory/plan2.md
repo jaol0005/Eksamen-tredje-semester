@@ -8,7 +8,7 @@
 
 ## Summary
 
-Gæsten bestiller en eller flere takeaway-retter til et afhentningstidspunkt og betaler med Nets/Nexi
+Gæsten bestiller et antal portioner af dagens ret i en valgt HUB til et afhentningstidspunkt og betaler med Nets/Nexi
 testkort gennem den fælles betalingsintegration fra fase 1. Apple Pay og MobilePay er fremtidige
 muligheder betinget af udbyderens understøttelse og virksomhedens aftaler; eventuel simulation
 klassificeres særskilt. Backenden opretter
@@ -59,7 +59,7 @@ Nets/Nexi testmiljø og særskilt `FakePaymentGateway`; beløb i øre; UTC i
 databasen og dansk tid i brugerfladen; danske tekster og engelske navne i kode
 
 **Scale/Scope**: Ca. 51 takeaway-stk. pr. dag fordelt på 3 HUB'er og ca. 23 bestillinger pr.
-dag (KD-TA); 10 takeaway-varer; 3 roller
+dag (historiske KD-TA); én dagens ret pr. HUB og dag; 3 roller
 
 ## Constitution Check
 
@@ -212,7 +212,7 @@ afhentningsopsætning.
 1. `POST /api/takeaway/orders` validerer retter, salgssted og tidspunkt, beregner prisen og
    opretter bestilling + linjer (`pending_payment`) og en betaling (`pending`) i én transaktion.
 2. `PaymentService.start()` opretter betalingen via `nets_test` (`POST /v1/payments`) med beløb,
-   ordrereference og webhook-URL og returnerer Hosted Payment Page; Fake giver et tydeligt
+   ordrereference og indlejret Nets test-checkout; webhook er valgfrit ved HTTPS; Fake giver et tydeligt
    simuleret forløb uden Nets-kald.
 3. Gæsten betaler med testkort på Nets' hostede side og returnerer sikkert til appen. Wallets er
    ikke en fase 2 betalingsleverance; senere understøttelse afhænger af udbyder og aftaler.
@@ -246,3 +246,7 @@ Ingen overtrædelser.
 
 Implementeringen er ikke startet. Eventuelle senere afvigelser skal begrundes og spores i Tasks
 og dokumentation; planens teststatus opdateres først, når der foreligger dokumenteret evidens.
+
+## Opdatering efter virksomhedsafklaring 10. december 2026
+
+Fase 2 planlægges med dagens ret i kantinen i hver af HUB1–3, antal portioner og valg af afhentningsdag/-tidspunkt. Én ordresnapshot gemmer ret, pris og antal, så senere menu- og prisændringer ikke ændrer betalte ordrer. Køkkenet ser kun betalte ordrer og summer pr. HUB, dag og tidspunkt. Fase 1-betaling genbruges. Pris, frister og menuindhold er antagelser til afklaring; intern betaling for eksterne er et åbent spørgsmål. Tidligere beskrivelser af katalog, flere forskellige retter i én ordre og afhentning uden for kantinen udgår, mens øvrige rolle-, status- og rapporteringskrav bevares.

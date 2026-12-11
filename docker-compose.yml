@@ -29,6 +29,7 @@ services:
       PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-fake}
       NETS_API_URL: ${NETS_API_URL:-https://test.api.dibspayment.eu}
       NETS_API_SECRET: ${NETS_API_SECRET:-}
+      NETS_CHECKOUT_KEY: ${NETS_CHECKOUT_KEY:-}
       NETS_WEBHOOK_AUTH: ${NETS_WEBHOOK_AUTH:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8080}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
@@ -54,7 +55,8 @@ services:
       args:
         EXPO_PUBLIC_API_URL_WEB: /api
     ports:
-      - "${WEB_PORT:-8080}:8080"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+      - "127.0.0.1:8081:8081"
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

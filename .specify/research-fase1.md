@@ -26,10 +26,13 @@ Hver beslutning har formen Decision / Rationale / Alternatives considered. Fase 
   betaling/time, så klienten poller kun vores API. Brug `Idempotency-Key` på charge. Nexi-doku-
   mentationen gennemgået her bekræfter ikke idempotens for timeout ved `POST /v1/payments`;
   opret-timeout forbliver ukendt/pending og afstemmes før et nyt oprettelsesforsøg.
-- **Uafklaret**: API-key, checkout-/webhookregistrering, eventvalg, return URL og faktisk
-  testkortforløb kræver virksomhedens Nexi-testkonto og er ikke afprøvet. Return-URL skal matche
+- **Status 2026-12-09**: Nexi-testkonto er oprettet, og den lokale `.env` har et udfyldt
+  `NETS_API_SECRET`-felt; værdien er ikke vist eller valideret med et faktisk API-kald.
+  `NETS_CHECKOUT_KEY` er ikke nødvendigt for HostedPaymentPage (det bruges ved embedded
+  Checkout.js) og sendes ikke til frontend. Lokal webhook-Authorization er genereret særskilt.
+  HTTPS-retur/webhook-host og testkortbetaling er endnu ikke afprøvet. Return-URL skal matche
   HTTPS/protokol og FQDN nøjagtigt. Hosted checkout betyder, at backend ikke modtager kortdata.
-- **Officielle kilder, gennemgået 2026-12-08**: [Payment API](https://developer.nexigroup.com/nexi-checkout/en-EU/api/payment-v1/),
+- **Officielle kilder, gennemgået 2026-12-09**: [Payment API](https://developer.nexigroup.com/nexi-checkout/en-EU/api/payment-v1/),
   [API base URLs](https://developer.nexigroup.com/nexi-checkout/en-EU/api/),
   [Hosted integration](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/web-integration/integrate-checkout-on-your-website-hosted/),
   [Test environment](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-environment/),
@@ -200,3 +203,7 @@ reservation; `4925000000000079` kan afvise ikke-gentagen charge, når `charge=fa
 ligge fremme og CVC kan være vilkårlig trecifret værdi. Det er kildedata, ikke afprøvet med
 projektets konto. Faktisk gennemført testkortbetaling kræver merchant testnøgle og dokumentation
 efter afprøvning. Kilde: [Nexi test card processing](https://developer.nexigroup.com/nexi-checkout/en-EU/docs/test-card-processing/).
+
+## Opdatering 10. december 2026: Embedded Checkout
+
+Kena-branchens dokumenterede localhost-test og Nexis officielle Embedded Checkout-dokumentation bruges som reference. Fase 1 bruger Nets test-Checkout.js indlejret på `localhost:8080`; webhook udelades lokalt og kan konfigureres ved HTTPS. Checkout Key er offentlig og sendes kun til ejeren af et afventende køb. Secret Key bliver på serveren. `payment-completed` er kun et signal til serververificering. Den lokale integration er ikke verificeret med en faktisk Nets-betaling endnu.

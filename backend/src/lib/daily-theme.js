@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { config } from '../config.js';
+import { danishDate } from './time.js';
 
 const palettes = [
   ['#173A35', '#D5A14A', '#F7F6F1'], ['#24324A', '#E3A66B', '#F6F0E7'],
@@ -23,21 +24,12 @@ function isoDate(value) {
   return date;
 }
 
-export function dailyTheme(value = new Date(), secret = config.DAILY_THEME_SECRET) {
+export function dailyTheme(value = danishDate(), secret = config.DAILY_THEME_SECRET) {
   const target = isoDate(value);
-  const year = target.slice(0, 4);
-  let date = `${year}-01-01`;
-  let paletteIndex = -1;
-  let current;
-  while (date <= target) {
-    const hash = digest(date, secret);
-    const baseIndex = hash.readUInt32BE(0) % palettes.length;
-    paletteIndex = baseIndex === paletteIndex ? (baseIndex + 1) % palettes.length : baseIndex;
-    if (date === target) current = hash;
-    const next = new Date(`${date}T00:00:00Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    date = next.toISOString().slice(0, 10);
-  }
+  const day = Math.floor(Date.parse(`${target}T00:00:00Z`) / 86400000);
+  const offset = digest('palette-offset', secret).readUInt32BE(0) % palettes.length;
+  const paletteIndex = ((day + offset) % palettes.length + palettes.length) % palettes.length;
+  const current = digest(target, secret);
   return { date: target, colors: palettes[paletteIndex], symbol: symbols[current[4] % symbols.length], patternSeed: current.readUInt32BE(5) };
 }
 

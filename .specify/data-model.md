@@ -20,13 +20,19 @@ oprettes kun, hvis de ikke findes.
 
 ## Nye tabeller
 
-### `product_outlets`
+### `daily_takeaway_menu` (planlagt)
+
 | Kolonne | Type | Regel |
 |---|---|---|
-| `product_id` | FK → products | PK sammen med `outlet_id` |
-| `outlet_id` | FK → outlets | |
+| `id` | uuid PK | |
+| `hub_id` | FK → hubs | HUB1, HUB2 eller HUB3 |
+| `service_date` | date | Dansk kalenderdag; UNIQUE med `hub_id` |
+| `name`, `description` | text | Dagens ret; indhold og menukilde er uafklaret |
+| `active` | boolean | Bestilling er kun mulig for aktiv menu |
 
-Hvilke salgssteder der udleverer en takeaway-ret (FR-023).
+En takeaway-ordre har én ordrelinje med `daily_menu_id`, snapshot af rettens navn,
+portionsantal og pris ved bestilling. Kantinens outlet skal høre til den valgte HUB.
+Ingen eksisterende database eller migration er ændret.
 
 ### `takeaway_settings`
 | Kolonne | Type | Regel |
@@ -59,12 +65,13 @@ Hvilke salgssteder der udleverer en takeaway-ret (FR-023).
 |---|---|---|
 | `id` | PK | |
 | `order_id` | FK → takeaway_orders | |
-| `product_id` | FK → products | `kind = 'takeaway'`, aktiv, udleveres på salgsstedet |
+| `daily_menu_id` | FK → daily_takeaway_menu | Dagens ret for valgt HUB og dato |
+| `dish_name_snapshot` | text | Navnet, som gæsten bestilte |
 | `quantity` | smallint | 1–20 |
 | `unit_price_ore` | int | Kopi af pris ved oprettelse |
 | `line_total_ore` | int | `quantity * unit_price_ore` |
 
-UNIQUE (`order_id`, `product_id`).
+UNIQUE (`order_id`): hver bestilling har præcis én ret, men kan indeholde flere portioner.
 
 ### `historical_sales` *(fælles, udvides)*
 Kolonnen `sales_type` oprettes af fase 1 (`lunch`/`other`, se `data-model-fase1.md`). Fase 2
@@ -98,7 +105,7 @@ er aldrig bevis på betaling.
 
 ## Valideringsregler (fra spec)
 
-- Mindst én linje; højst 20 stk. pr. linje og højst 20 stk. i alt pr. bestilling (spec2,
+- Præcis én linje for dagens ret i valgt HUB; højst 20 portioner pr. bestilling (spec2,
   Assumptions). Grænsen ligger i koden og er ikke stamdata.
 - Ukendte felter i request giver 400 (pris, gæstetype, beløb).
 - `pickup_at` skal være et interval fra `takeaway_settings`, i fremtiden, før fristen for dagen og
@@ -110,3 +117,7 @@ er aldrig bevis på betaling.
 `historical_sales` (source = Historisk import) med kolonnerne: `source`, `is_test`, `sales_type`,
 `hub`, `outlet`, `guest_type`, `payment_method`, `amount_ore`, `quantity`, `ordered_at_local`,
 `pickup_at_local`, `status`. Manglende værdier vises som "Ukendt".
+
+## Virksomhedsafklaring 10. december 2026
+
+Planlagt model: én menu for dagens ret pr. HUB og dato, med navne-/beskrivelsessnapshot på ordrelinjen. Bestillingen har præcis én linje og et portionsantal; afhentningssted er kantinen i den valgte HUB. Der kræves ikke et produktkatalog til gæsten. Pris og frister er foreløbige antagelser og skal afklares. Ingen migration er kørt.

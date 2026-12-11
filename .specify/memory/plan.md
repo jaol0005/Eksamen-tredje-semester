@@ -13,10 +13,12 @@ hostede betalingsside i testmiljøet. Apple Pay og MobilePay er fremtidige mulig
 udbyderens understøttelse og virksomhedens aftaler; eventuel simulation mærkes særskilt. Backenden beregner prisen ud fra den
 bekræftede gæstetype, opretter købet og betalingen i én databasetransaktion og markerer først
 købet som betalt, når den selv har hentet betalingens status hos Nets og fundet det rigtige beløb
-og den rigtige reference. Derefter viser appen en digital betalingsskærm med "Testbetaling",
-dato, salgssted og dagens visuelle udtryk. Udtrykket beregnes af serveren ud fra datoen og en
-hemmelig nøgle, så det skifter hver dag og ikke kan forudsiges. Skærmen er animeret og reagerer
-på berøring. Admin vedligeholder HUB'er, salgssteder, produkter, priser og lejernes maildomæner
+og den rigtige reference. Derefter viser appen den eksisterende digitale betalingsskærm med korrekt
+gatewaymærkning, beløb, dato, HUB, salgssted og dagens visuelle udtryk. Udtrykket beregnes af
+serveren ud fra datoen og en hemmelig nøgle, så det skifter hver dag og ikke kan forudsiges.
+Skærmen er animeret og reagerer på berøring; reduced motion deaktiverer bevægelse, og dynamik gør
+statiske screenshots lettere at opdage, men beskytter ikke mod skærmoptagelse eller kopiering.
+Admin vedligeholder HUB'er, salgssteder, produkter, priser og lejernes maildomæner
 og bekræfter gæstetyper. Kassedata for september og oktober 2026 importeres fra eksportfilerne,
 og et read-only skema `reporting` giver Tableau appdata og historiske data adskilt på kilde.
 
@@ -60,6 +62,10 @@ og dansk tid i brugerfladen; danske tekster og engelske navne i kode; ingen inte
 spidsbelastning ca. 11 transaktioner i minuttet kl. 11.30–11.44; 3 roller; 2 lejer-maildomæner i
 seed som eksempel
 
+**HUB-navne**: Kildematerialet dokumenterer HUB1, HUB2 og HUB3 samt antal salgssteder, men ikke
+virksomhedsnavnene "HUB Nord", "HUB Syd" eller "HUB Vest". De tre navne i `backend/seed/index.js`
+er foreløbige demoetiketter og må ikke præsenteres som verificerede Madkastellet/KLP-navne.
+
 ## Constitution Check
 
 *Designvurdering mod Constitution 2.1.0, lokalt godkendt som arbejdsgrundlag; punkterne er planlagte og endnu ikke verificerede.*
@@ -68,7 +74,7 @@ seed som eksempel
 |---|---|---|---|
 | 1 | Sporbarhed | Planlagte tasks skal henvise til FR-001–FR-038 og relevante SC-001–SC-015 samt specifikationskilder; ingen nye funktioner tilføjes. | Planlagt; ikke verificeret |
 | 2 | Betaling verificeres af gatewayen | `PaymentService.verify()` henter Nets-status i Nets-miljøet; FakePaymentGateway bruges kun til tests/offline-demo. Backend kontrollerer status, beløb og reference; retur/webhook udløser kun idempotent verificering. Unikke referencer og transaktion beskytter mod gentagelse; kun bekræftet køb kan vise betalingsskærm. | Planlagt; ikke verificeret |
-| 3 | Digital betalingsbekræftelse | `GET /api/lunch/purchases/{id}/receipt` returnerer kun data for en bekræftet betaling fra i dag (dansk tid). Skærmen viser "Testbetaling", dato, HUB og salgssted og dagens tema: farver, symbol og mønster, som serveren beregner med HMAC-SHA256 af datoen og `DAILY_THEME_SECRET` ([research-fase1.md](../research-fase1.md#r4)). Skærmen er animeret, reagerer på berøring og viser et ur, der går. Ingen scanning og intet godkendelsestrin for kokkene. | Planlagt; ikke verificeret |
+| 3 | Digital betalingsbekræftelse | `GET /api/lunch/purchases/{id}/receipt` returnerer kun data for en bekræftet betaling fra i dag (dansk tid). Den eksisterende skærm viser korrekt gatewaymærkning, beløb, dato, HUB, salgssted, levende ur og dagens servertema. Roterende ringe, pulserende symbol, farvebjælke og berøringsreaktion respekterer reduced motion og blinker ikke. Bevægelse gør screenshots lettere at opdage, men forhindrer ikke skærmoptagelse eller kopiering. Ingen scanning og intet kokkegodkendelsestrin. | Delvist verificeret: API receipt/status smoke-check og web typecheck/export; UI-animation ikke manuelt observeret i browser eller på native enheder |
 | 4 | Hurtigt og enkelt | Højst 3 trin (FR-006): vælg frokost (standard-HUB og sidste salgssted forvalgt), vælg metode og "Betal", godkend hos Nets. Danske fejlbeskeder med næste skridt. k6-scenariet `load/k6/lunch.js` kører 30 køb/min i 5 min og kræver p95 < 2 s for statusopslag ([research-fase1.md](../research-fase1.md#r7)). | Planlagt; ikke verificeret |
 | 5 | Data og priser | Prisen slås op i `catalog` ud fra `users.confirmed_guest_type`; zod-skemaet er `strict()`, så `price`, `amount` og `guestType` i en request giver 400. `timestamptz` i UTC og visning med `Europe/Copenhagen`; `service_date` er den danske dato. `source` og `is_test` på hver betaling. Importerede data har `source = 'import'`, og manglende værdier vises som "Ukendt". | Planlagt; ikke verificeret |
 | 6 | Tableau og før/efter | Skemaet `reporting` har `v_sales` (app + import), `v_hourly_activity` (visning d) og `v_outlets` (HUB1 = 3 salgssteder). Importen afstemmes: september 25.458 frokoster og 81.367.550 øre. Datagrundlaget har betalte frokoster pr. HUB, salgssted og dag (FR-029); betalingsgraden måles ikke i appen. | Planlagt; ikke verificeret |
@@ -157,8 +163,10 @@ Webhookets `Authorization` sammenlignes i konstant tid med den konfigurerede web
 før behandling; payload er kun et signal. Webhook og retur starter samme idempotente
 backendverificering. Unik lokal betaling, Nets `Idempotency-Key` på charge,
 rækkelås/transaktion og statusmaskine
-beskytter mod gentagelse. Nets reservation alene er ikke bekræftelse: backend verificerer reference,
-beløb og fuldt trukket `chargedAmount` før `confirmed`. `pending` betyder afventende; `failed` med
+beskytter mod gentagelse. Nets reservation alene er ikke bekræftelse: backend verificerer Nets-
+betalings-ID, lokal ordre-reference, DKK-valuta, beløb og fuldt trukket `chargedAmount` før
+`confirmed`. Frokostpriserne gemmes i øre inkl. moms; Nexi-ordren sender 25 % moms opdelt i hele
+øre, så nettobeløb + moms svarer præcist til serverens bruttobeløb. `pending` betyder afventende; `failed` med
 `failureReason` skelner `declined`, `cancelled`, `expired` og `amount_mismatch`. Timeout eller
 ukendt gatewayresultat forbliver `pending`; returdata bestemmer aldrig udfald. API-secret og
 webhookhemmelighed læses alene fra backendens miljø/secrets, logs redigerer dem, og de sendes
@@ -354,14 +362,35 @@ annullering/udløb. Ved ukendt svar forbliver betalingen `pending` til afstemnin
 
 ## Gæstetype og lejermail
 
-- `PATCH /api/me` sætter `defaultHubId` og `declaredGuestType`. `confirmed_guest_type` kan ikke
-  sættes af gæsten.
-- `POST /api/me/guest-type/email-verification {email}`: hvis domænet findes i `lessee_domains`,
-  sendes et engangslink (token gemmes som SHA-256-hash, udløber efter 24 timer).
-  `POST /api/me/guest-type/email-verification/confirm {token}` sætter
-  `confirmed_guest_type = 'internal'`, `guest_type_confirmed_by = 'email'`. I test og demo fanges
-  mailen i Mailpit (`http://localhost:8025`).
-- `POST /api/admin/users/{id}/guest-type {confirmedGuestType}` lader admin bekræfte eller fjerne.
+- Registrering starter som ekstern. Ved intern registrering vælges en arbejdsmail; hvis den
+  godkendes mod et aktivt domæne i `lessee_domains`, sendes linket automatisk. Hvis ingen separat
+  arbejdsmail gives, genbruges loginmailen. Registrering med et ukendt domæne afvises med 422.
+- `PATCH /api/me` ændrer kun `declaredGuestType`; serveren bestemmer fortsat
+  `confirmed_guest_type` og prisen. Status er ekstern, afventer bekræftelse eller bekræftet intern.
+- `POST /api/me/guest-type/email-verification {email}` validerer domænet og gensender et link.
+  Gensendelse begrænses til ét forsøg pr. minut og højst fem pr. time pr. konto. Tokens er 256-bit,
+  gemmes som SHA-256-hash, udløber efter 24 timer og er enkeltbrug. Bekræftelse kræver ikke en
+  eksisterende appsession; tokenet er bundet til brugeren og kan bruges på en anden enhed.
+  Appen viser først en bekræftelsesknap efter GET af link-siden, så mail-scannere ikke bekræfter
+  automatisk. Test- og demomails fanges i Mailpit (`http://localhost:8025`).
+- `POST /api/admin/users/{id}/guest-type {confirmedGuestType}` lader admin bekræfte eller fjerne;
+  adminoverskrivning invaliderer ventende mailtokens.
+
+## Nexi Checkout-testmiljø
+
+- Gateway vælges med `PAYMENT_GATEWAY=fake|nets_test`; standard er Fake. Nets bruger kun
+  `https://test.api.dibspayment.eu`. `NETS_API_SECRET` og `NETS_WEBHOOK_AUTH` findes kun i
+  backendens miljø. `NETS_CHECKOUT_KEY` er ikke brugt af HostedPaymentPage; den er alene relevant
+  for embedded Checkout.js og må ikke sendes til klienten i denne integration.
+- `PUBLIC_WEB_URL` og `WEB_ORIGIN` skal være identiske HTTPS-adresser ved Nets-test. Samme base
+  danner return-, terms- og webhook-URL. Hosted Payment Page håndterer kortdata hos Nexi. Webhook
+  skal være HTTPS og har separat tilfældig 8–64 tegn alfanumerisk Authorization-værdi.
+- Lokal HTTP fortsætter med Fake. Til manuel Nets-demo bruges en midlertidig HTTPS-tunnel til
+  `127.0.0.1:8081`; lokal demo bruger `8080`, som aldrig må eksponeres via tunnelen. På tunnelporten
+  afviser Nginx admin-API og Swagger, mens API'et blokerer demokonti og begrænser auth-forsøg.
+  API, DB og Mailpit er ikke offentlige. Rate limits ligger i hukommelsen på én API-instans.
+- Nets-kortbetaling er ikke verificeret, før en faktisk sandbox-betaling og statusforløbene er
+  afprøvet. Nexi Checkout Key bruges ikke i denne HostedPaymentPage-arkitektur.
 
 ## Import og Tableau
 
@@ -414,3 +443,21 @@ Takeaway-specifikke dele bliver i fase 2: `product_outlets`, `takeaway_settings`
 
 Implementeringen er ikke startet. Eventuelle senere afvigelser skal begrundes og spores i Tasks
 og dokumentation; planens teststatus opdateres først, når der foreligger dokumenteret evidens.
+
+## Lokal Nexi-demo, 10. december 2026
+
+Fase 1 anvender indlejret Nets test-checkout på `localhost:8080` med offentlig Checkout Key og Secret Key kun på serveren. Webhooks er valgfrie ved HTTPS, og serveren kontrollerer altid Nets-status, reference, DKK og beløb før bekræftelse. Fake forbliver alternativ. Tidligere tekst om tvungen hosted checkout og HTTPS-tunnel erstattes af denne beslutning. Brugeren har rapporteret en vellykket sandbox-betaling; billetændringerne skal gentestes med Nets.
+
+## Opdatering 10. december 2026: automatisk gæstetype og visuel billet
+
+Backend bestemmer registreringens gæstetype fra aktive lejerdomæner og sender verificeringsmail, når relevant. Købspris følger bekræftet type. `confirmed_at + 10 minutter` beregnes i databasen; receipt udstedes kun indtil da, og historikken bevares efter udløb. Nedtælling og progressbar afspejler backendens tidsstempler. De 10 minutter er en designantagelse til virksomhedsafklaring og beviser ikke afhentning. Tidligere tekst om klokkeslæt og gyldighed hele betalingsdagen erstattes af denne beslutning.
+
+## Feedback 10. december 2026 – ændret frokostflow
+
+Behold betalingsmodul og serververificering. Udvid frokostkøb med optalt intern/ekstern mængde og prissnapshot, én transaktion og serverfastsat udløb ved salgsstedets lukketid i Europe/Copenhagen. Migrationen bevarer gamle køb og bruger deres oprindelige ti minutters udløb. Nye køb efter lukning afvises. Historiske prislinjer i rapporteringen kan skelne mellem portioner og transaktioner. Ved reservation efter lukketid foretages ikke nyt træk; allerede trukne betalinger skal stadig registreres. Links til eksisterende menuer åbnes eksternt. Kayīs/Madboderne bruger foreløbigt HUB-tiden og skal afklares.
+
+## Forudbestilling – fase 1
+
+Én eksisterende `payments`- og `lunch_purchases`-række repræsenterer ordren; `lunch_tickets` indeholder en separat dateret prissnapshot og gyldighed for hver frokost. Kun bekræftede betalinger giver billetadgang. Serveren kontrollerer hverdage, konfigurerede lukkedage og i dag plus syv kalenderdage i Europe/Copenhagen. Dagens køb kan gennemføres fra lokal midnat til lukketid; billetten aktiveres efter betalingsverificering og fra midnat på den valgte frokostdato. Genbrug af bestillingsnøgle returnerer samme betalingsforsøg. Historiske køb uden billetter vises fortsat som tidligere. Weekender, ens gæsteantal pr. dato og foreløbig åbning kl. 11 er designantagelser; syv dages forudbestilling er et virksomhedskrav.
+
+Billetaktivering fra lokal midnat er vores fortolkning af ønsket om heldagsgyldighed. Køkkenets åbningstid angiver fortsat serveringens start.

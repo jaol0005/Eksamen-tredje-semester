@@ -20,10 +20,16 @@ router.get('/admin/users', authenticate, requireRole('admin'), async (request,re
 });
 
 router.post('/admin/users/:id/guest-type', authenticate, requireMutationProtection, requireRole('admin'), validate(idParams,'params'), validate(guestTypeInput), async (request,response) => {
-  const { rows } = await pool.query(`UPDATE users SET confirmed_guest_type=$2,guest_type_confirmed_by='admin',guest_type_confirmed_at=now()
-    WHERE id=$1 RETURNING id,email,name,role,default_hub_id AS "defaultHubId",declared_guest_type AS "declaredGuestType",confirmed_guest_type AS "confirmedGuestType"`, [request.params.id,request.body.confirmedGuestType]);
-  if (!rows[0]) throw notFound();
-  return response.json(rows[0]);
+  const user = await withTransaction(async (client) => {
+    const { rows } = await client.query(`UPDATE users SET declared_guest_type=CASE WHEN $2='external' THEN 'external' ELSE declared_guest_type END,
+        confirmed_guest_type=$2,guest_type_confirmed_by='admin',guest_type_confirmed_at=now()
+      WHERE id=$1 RETURNING id,email,name,role,default_hub_id AS "defaultHubId",declared_guest_type AS "declaredGuestType",confirmed_guest_type AS "confirmedGuestType"`, [request.params.id,request.body.confirmedGuestType]);
+    if (!rows[0]) return null;
+    await client.query('UPDATE email_verifications SET used_at=now() WHERE user_id=$1 AND used_at IS NULL', [request.params.id]);
+    return rows[0];
+  });
+  if (!user) throw notFound();
+  return response.json(user);
 });
 
 router.get('/admin/lessees', authenticate, requireRole('admin'), async (_request,response) => {

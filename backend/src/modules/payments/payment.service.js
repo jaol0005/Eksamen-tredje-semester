@@ -12,7 +12,7 @@ export class PaymentService {
   constructor({ gateway = paymentGateway, db = pool, onConfirmed = async () => {} } = {}) { this.gateway = gateway; this.db = db; this.onConfirmed = onConfirmed; }
 
   async verifyByPurchaseId(purchaseId) {
-    const { rows } = await this.db.query(`SELECT p.*, lp.id AS purchase_id, lp.service_date
+    const { rows } = await this.db.query(`SELECT p.*, lp.id AS purchase_id, lp.service_date, lp.receipt_expires_at, now() AS server_time
       FROM lunch_purchases lp JOIN payments p ON p.id=lp.payment_id WHERE lp.id=$1`, [purchaseId]);
     const payment = rows[0];
     if (!payment) throw Object.assign(new Error('Købet blev ikke fundet.'), { status: 404, code: 'NOT_FOUND' });
@@ -24,12 +24,18 @@ export class PaymentService {
       if (error.code === 'GATEWAY_TIMEOUT') return payment;
       throw error;
     }
-    if (remote.reference !== payment.gateway_reference || remote.amountOre !== payment.amount_ore) {
+    if (remote.gatewayPaymentId !== payment.gateway_payment_id || remote.reference !== payment.gateway_reference
+      || remote.amountOre !== payment.amount_ore || remote.currency !== 'DKK') {
       return this.#fail(payment.id, 'amount_mismatch');
     }
     const failureReason = safeFailureReason(remote.status);
     if (failureReason) return this.#fail(payment.id, failureReason);
     if (remote.status !== 'reserved' && remote.status !== 'charged') return payment;
+
+    // A reservation that reaches us after closing must not be captured for an
+    // already expired lunch. An already captured payment still needs recording.
+    if (remote.status === 'reserved' && payment.receipt_expires_at && payment.server_time
+      && new Date(payment.receipt_expires_at) <= new Date(payment.server_time)) return this.#fail(payment.id, 'expired');
 
     let charge;
     try {
@@ -37,13 +43,15 @@ export class PaymentService {
         ? { ...remote, status: 'charged', chargedAmountOre: remote.chargedAmountOre }
         : await this.gateway.charge(payment.gateway_payment_id, { idempotencyKey: payment.id, amountOre: payment.amount_ore, reference: payment.gateway_reference });
     } catch { return payment; }
-    if (charge.status !== 'charged' || charge.reference !== payment.gateway_reference || charge.chargedAmountOre !== payment.amount_ore) {
+    if (charge.status !== 'charged' || charge.reference !== payment.gateway_reference || charge.chargedAmountOre !== payment.amount_ore
+      || (charge.currency !== undefined && charge.currency !== 'DKK')) {
       return this.#fail(payment.id, 'amount_mismatch');
     }
     let verified;
     try { verified = await this.gateway.getPayment(payment.gateway_payment_id); }
     catch { return payment; }
-    if (verified.reference !== payment.gateway_reference || verified.amountOre !== payment.amount_ore || verified.chargedAmountOre !== payment.amount_ore) {
+    if (verified.gatewayPaymentId !== payment.gateway_payment_id || verified.reference !== payment.gateway_reference
+      || verified.amountOre !== payment.amount_ore || verified.chargedAmountOre !== payment.amount_ore || verified.currency !== 'DKK') {
       return this.#fail(payment.id, 'amount_mismatch');
     }
     if (verified.status !== 'charged') return payment;

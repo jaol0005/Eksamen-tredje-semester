@@ -5,6 +5,7 @@ import { api, getMe } from '../src/api/client';
 import { Button } from '../src/components/Button';
 import { lastOutletStorage } from '../src/lib/lastOutlet';
 import { theme } from '../src/ui/theme';
+import { menuUrl, openMenu } from '../src/lib/menuLinks';
 
 type Hub = { id: string; code: string; name: string; outlets: Array<{ id: string; name: string }> };
 export default function LunchScreen() {
@@ -23,6 +24,7 @@ export default function LunchScreen() {
     {!!error && <Text style={styles.error}>{error}</Text>}
     <Text style={styles.label}>Vælg HUB</Text><View style={styles.row}>{hubs.map((item) => <Pressable key={item.id} onPress={() => { setHubId(item.id); setOutletId(''); }} style={[styles.choice, hubId === item.id && styles.selected]}><Text style={[styles.choiceTitle, hubId === item.id && styles.selectedText]}>{item.code}</Text><Text style={styles.choiceCaption}>{item.name}</Text></Pressable>)}</View>
     <Text style={[styles.label, { marginTop: 26 }]}>Vælg salgssted</Text><View style={styles.row}>{hub?.outlets.map((outlet) => <Pressable key={outlet.id} onPress={() => { setOutletId(outlet.id); void lastOutletStorage.set(outlet.id); }} style={[styles.outlet, outletId === outlet.id && styles.selected]}><Text style={[styles.choiceTitle, outletId === outlet.id && styles.selectedText]}>{outlet.name}</Text><Text style={styles.choiceCaption}>Frokostservering</Text></Pressable>)}</View>
+    {hub && <View style={{marginTop:18}}><Button variant="secondary" onPress={()=>void openMenu(menuUrl(hub.code,hub.outlets.find((item)=>item.id===outletId)?.name))}>Se ugens menu ↗</Button></View>}
     {hub && !hub.outlets.length && <ActivityIndicator color={theme.colors.brand} />}
     <View style={styles.bottom}><View><Text style={styles.priceLabel}>DIN FROKOST</Text><Text style={styles.price}>{amountOre===null?'Vælg salgssted':new Intl.NumberFormat('da-DK',{style:'currency',currency:'DKK'}).format(amountOre/100)}</Text></View><Link href={{ pathname: '/lunch/pay', params: { outletId } }} asChild><Button disabled={!outletId}>Fortsæt</Button></Link></View>
     <Text style={styles.demo}>FASE 1 · BETALING I TESTMILJØ</Text>

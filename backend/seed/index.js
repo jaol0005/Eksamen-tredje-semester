@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs';
 import { pool, withTransaction } from '../src/db/index.js';
 import { config } from '../src/config.js';
+import { seedFictionalLessees } from './fictional-lessees.js';
 
 const locations = [
+  // Demo labels only; the source material confirms HUB1–3, not these official names.
   { code: 'HUB1', name: 'HUB Nord', outlets: ['Kantinen', 'Kayīs', 'Madboderne'] },
   { code: 'HUB2', name: 'HUB Syd', outlets: ['Kantinen'] },
   { code: 'HUB3', name: 'HUB Vest', outlets: ['Kantinen'] },
@@ -27,6 +29,7 @@ export async function seedDatabase(db = pool) {
     await client.query(`INSERT INTO lessees(name) VALUES('Demo Virksomhed') ON CONFLICT(name) DO NOTHING`);
     const { rows: lessees } = await client.query("SELECT id FROM lessees WHERE name='Demo Virksomhed'");
     for (const domain of ['madkastellet-demo.dk']) await client.query('INSERT INTO lessee_domains(lessee_id,domain) VALUES($1,$2) ON CONFLICT(domain) DO NOTHING', [lessees[0].id, domain]);
+    await seedFictionalLessees(client);
 
     const passwordHash = await bcrypt.hash(config.DEMO_PASSWORD, 12);
     const users = [

@@ -38,8 +38,11 @@ Tal fra interviewet er **Madkastellets estimater** (C5).
 ## Hvad fase 1 løser, og hvad den ikke løser
 
 Fase 1 giver gæsten en nem digital betaling og et synligt, digitalt betalingsbevis, der erstatter
-papirbilletten. Betalingsbeviset er en betalingsskærm med dato, salgssted og et visuelt udtryk,
-der skifter fra dag til dag, så ældre skærmbilleder er lettere at genkende (C3).
+papirbilletten. Betalingsbeviset viderefører det eksisterende designsystem og layout og viser beløb,
+dato, HUB, salgssted og et serverberegnet visuelt udtryk, der skifter fra dag til dag. Temaringe
+roterer, symbolet pulserer, en farvebjælke bevæger sig, og skærmen reagerer tydeligt på berøring.
+Animationerne følger reduced-motion-indstillingen og blinker ikke. Bevægelse gør statiske
+screenshots lettere at opdage, men beskytter ikke mod skærmoptagelse eller anden kopiering (C3).
 
 Fase 1 indfører **ikke** en fast, automatisk kontrol ved buffeten. QR-scanning og registrering af
 den faktiske udlevering er en mulig senere udvidelse, som beskrives i TO-BE, men ligger uden for
@@ -280,6 +283,9 @@ test builds uden at offentliggøre dem i appbutikkerne.
 - **Nets eller databasen svarer ikke**: betalingen står som "afventer", der vises ingen
   bekræftelse, og der opstår ingen ugyldig betaling. Gæsten trækkes ikke to gange, hvis gæsten
   prøver igen (C2, C10).
+- **Receipt-endpointet afviser, betalingen er udløbet, eller serveren ikke kan nås**: appen viser
+  ingen gyldig betalingsbekræftelse; gæsten får en status/fejlbesked og kan prøve igen, når
+  forbindelsen er tilbage (C2, C3, C7).
 - **Gæsten vender tilbage efter betaling, men gatewayens status mangler eller er ugyldig**:
   appen viser ingen bekræftelse og viser afventende status, indtil backendens verificering er
   gennemført (C2, C12).
@@ -317,9 +323,11 @@ test builds uden at offentliggøre dem i appbutikkerne.
 - **FR-002**: Gæsten SKAL kunne vælge og ændre en standard-HUB (HUB1, HUB2 eller HUB3), som er
   forvalgt ved køb. Gæsten SKAL kunne vælge salgssted inden for HUB'en (HUB1: Kantinen, Kayīs,
   Madboderne). *Kilde: KD (3 HUB'er, 5 salgssteder), C9.*
-- **FR-003**: En ny gæst SKAL være ekstern. Gæsten SKAL kunne angive at være intern, men SKAL
-  have den eksterne pris, indtil gæstetypen er bekræftet ved en verificeret mailadresse fra en
-  lejer eller af admin. *Kilde: INT (opdeling medarbejder/gæst), KD (prisforskel), C7.*
+- **FR-003**: Registrering kræver navn, én e-mail, adgangskode og foretrukken HUB. Backend
+  slår e-maildomænet op blandt aktive lejere. Godkendt domæne udløser et 24 timers engangslink
+  og status afventer; ukendt domæne giver ekstern gæst. Alle har ekstern pris indtil mail eller
+  admin har bekræftet. Profilen viser status og giver mulighed for at tilføje en arbejdsmail
+  og gensende med begrænsning; linket virker på tværs af enheder. *Kilde: C7, brugerafklaring.*
 - **FR-004**: Gæstetypen og prisen MÅ IKKE kunne vælges eller sendes med ved et køb; prisen SKAL
   beregnes af serveren ud fra den bekræftede gæstetype. *Kilde: C5, C7.*
 
@@ -358,17 +366,25 @@ test builds uden at offentliggøre dem i appbutikkerne.
 
 #### Digital betalingsbekræftelse
 
-- **FR-013**: Efter en bekræftet betaling SKAL gæsten kunne åbne en tydelig, interaktiv
-  betalingsskærm på mobilen, der viser "Testbetaling", dato og salgssted, og som kan læses på
-  afstand. *Kilde: BPMN (Udskriv papirbillet), GAP G3, C3, C4.*
-- **FR-014**: Betalingsskærmens visuelle udtryk BØR skifte fra dag til dag, så skærmbilleder fra
-  tidligere dage er lette at genkende. *Kilde: C3.*
-- **FR-015**: Betalingsskærmen SKAL reagere synligt på berøring, så den kan skelnes fra et
-  stillestående skærmbillede. *Kilde: C3 ("interaktiv betalingsskærm").*
-- **FR-016**: Gæsten SKAL kunne se sine betalte frokoster og åbne betalingsskærmen igen efter at
-  have lukket appen. Betalingsskærmen kan kun åbnes på betalingsdagen (dansk tid); derefter vises
-  købet kun i historikken, og frokosten bortfalder uden refusion. *Kilde: INT (det skal være nemt
-  at betale), Clarifications 2026-12-04, C3.*
+- **FR-013**: Efter en serververificeret betaling SKAL gæsten kunne åbne den eksisterende tydelige,
+  interaktive betalingsskærm på web/PWA, iOS og Android. Den SKAL vise "Velbekomme", korrekt
+  gatewaymærkning ("Testbetaling" eller "Simuleret betaling"), betalt beløb, dato, HUB, salgssted,
+  en nedtælling og serverens daglige farvetema/symbol, og kunne læses på afstand. Afvist,
+  afventende, annulleret eller udløbet betaling MÅ IKKE vise en gyldig bekræftelse; manglende
+  serverforbindelse SKAL give fejl/ventestatus uden kvittering. *Kilde: BPMN (Udskriv papirbillet),
+  GAP G3, C2, C3, C4, C12.*
+- **FR-014**: Betalingsskærmens serverberegnede farvetema og symbol BØR skifte fra dag til dag, så
+  ældre skærmbilleder er lettere at genkende. Kontinuerlig bevægelse gør statiske screenshots
+  lettere at opdage, men garanterer ikke beskyttelse mod skærmoptagelse eller kopiering. *Kilde: C3.*
+- **FR-015**: Temaringe, centralt symbol og farvebjælke SKAL kunne animeres kontinuerligt, og skærmen
+  SKAL give en tydelig animation ved berøring. Animationer SKAL følge reduced-motion-indstillingen
+  og MÅ IKKE blinke. Bevægelse SKAL kunne starte automatisk og ved interaktion, hvor reduced motion
+  ikke er slået til. *Kilde: C3 ("interaktiv betalingsskærm"), tilgængelighed.*
+- **FR-016**: En visuel billet gælder 10 minutter fra backendens verificering. Serveren styrer
+  udløb; genindlæsning eller nyt login nulstiller ikke tiden. Efter udløb vises "Billet udløbet",
+  mens betalingen bevares i historikken. Ti minutter er en designantagelse, der skal afklares
+  med virksomheden; udløb dokumenterer ikke fysisk afhentning. Animation og nedtælling gør
+  statiske billeder lettere at opdage, men forhindrer ikke skærmoptagelse eller anden kopiering.
 - **FR-017**: Frokostflowet MÅ IKKE forudsætte scanning eller et særskilt godkendelsestrin for
   kokkene. Appen registrerer betalingens status, men ikke den fysiske udlevering. *Kilde: INT
   (kokketid er for dyr), GAP G2, C3.*
@@ -442,6 +458,9 @@ test builds uden at offentliggøre dem i appbutikkerne.
   iOS og Android. Beskyttede funktioner SKAL kræve gyldig session; logout eller udløbet session MÅ
   IKKE give adgang, og loginoplysninger eller tokens MÅ IKKE eksponeres i brugerflade,
   betalingsreturadresse eller logs. *Kilde: C7, C12.*
+- **FR-034a**: Login begrænses til fem forsøg pr. klient pr. 15 minutter; registrering og
+  bekræftelseslink har særskilte begrænsninger. Demokonti kan kun logge ind lokalt. Offentlig
+  tunnel skal bruge den særskilte tunnelport og en valideret Cloudflare-klientadresse.
 - **FR-035**: Efter betaling SKAL gæsten kunne vende sikkert tilbage til den platform, hvor
   betalingen blev startet. Retur fra Nets/Nexi MÅ IKKE i sig selv bekræfte betaling; kun
   backendens verificerede status MÅ åbne betalingsskærmen. Kravet gælder web/PWA samt native iOS
@@ -593,3 +612,23 @@ test builds uden at offentliggøre dem i appbutikkerne.
 | Køb skal kunne fordeles på medarbejdere og gæster | PF, INT | US3, FR-003, FR-024 | Ja |
 | Ingen samlet styring på tværs af HUB'er | GAP G6 | US4, US5, FR-021, FR-022, FR-027 | Ja |
 | Betaling på web/PWA og native-klargjorte mobilplatforme | C12 | US6, FR-033–FR-038, SC-010–SC-015 | Ja; native offentliggørelse er udskudt |
+
+## Virksomhedsafklaringer og lokal checkout, 10. december 2026
+
+Interne gæster er ansatte hos lejervirksomheder; virksomheden kan ikke dele medarbejdermailadresser, og demonstration bruger fiktive personer og domæner. Eksterne gæster er normalt sammen med en intern gæst, og få bruger selv appen. Om interne gæster må betale for eksterne er uafklaret og indgår ikke som implementeret krav. Logo afventes fra marketing. Takeaway er dagens ret, som tilberedes og afhentes i kantinen i den valgte HUB; fase 2-planen beskriver dette. Lokal fase 1-demo bruger Nets Embedded Checkout på localhost med serververificering; HTTPS-webhook er valgfrit. Tidligere krav om obligatorisk hostet checkout/tunnel erstattes af denne afklaring.
+
+## Opdatering 10. december 2026: mobil og bekræftelse
+
+Appen prioriterer mobilvisning og har navigationen Hjem, Frokost, Takeaway (ikke implementeret) og Profil. Nets Sandbox-betaling på localhost er manuelt gennemført ifølge brugeren; oplysninger om testkort og nøgler registreres ikke. Fiktive lejere og domæner erstatter ikke de faktiske godkendte lejerdata, som kræves til drift.
+
+## Virksomhedsfeedback 10. december 2026 – frokost
+
+Martine ønsker, at verificerede interne medarbejdere kan købe frokost til deres eksterne gæster i én betaling, også uden egen frokost. Eksterne gæster kan fortsat købe selv. Virksomheden ønsker adgang til sine eksisterende menulinks og en billet, som gælder til frokostserveringens lukketid; den tidligere antagelse om ti minutter gælder ikke nye køb. Foreløbigt lukker HUB1 kl. 13.30 og HUB2/HUB3 kl. 14.00; særskilte tider for Kayīs og Madboderne skal bekræftes. Historiske billetter beholder deres oprindelige udløb. En betalt billet dokumenterer ikke afhentning.
+
+Designvalg: højst 20 eksterne ledsagere pr. bestilling, grøn/beige visuel identitet, levende berøringsfølsom baggrund og et dagligt farvetema. Bevægelse og farveskift gør statiske screenshots lettere at opdage, men forhindrer ikke skærmoptagelse eller anden kopiering. Ingen menudatabase eller scraping.
+
+## Yderligere virksomhedsfeedback 10. december 2026 – forudbestilling
+
+Martine kræver forudbestilling op til syv kalenderdage frem samt dagens frokost fra kl. 00.00 indtil salgsstedets lukketid. Dagens billet er aktiv straks efter backendens betalingsverificering. Flere valgte frokostdatoer betales samlet; hver betalt dato har en selvstændig billet med serverbestemt gyldighed. Brug samme HUB, salgssted og gæsteantal i en bestilling. Weekender er foreløbigt lukkedage; administrator kan registrere andre lukkedage. Ingen abonnementer eller nye refusionsregler. Dagens tema og levende baggrund anvendes kun på en aktiv billet fra verificering eller frokostdatoens midnat til lukketid. Betalingsdato og frokostdato kan analyseres hver for sig.
+
+Billetaktivering fra lokal midnat er vores fortolkning af ønsket om heldagsgyldighed. Køkkenets åbningstid angiver fortsat serveringens start.

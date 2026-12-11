@@ -62,7 +62,7 @@ Webapplikation: `backend/src/`, `backend/tests/`, `backend/migrations/`, `fronte
 - [ ] T014 [P] Opret `backend/src/modules/locations/` med `GET /api/hubs` (inkl. salgssteder) og `GET /api/outlets?hubId=` (FR-002, C9)
 - [ ] T015 [P] Opret `backend/tests/integration/payments-verify.test.js` mod Fake: alle statusser, amount/reference mismatch, timeout, rollback, samtidige verify og dubleret webhook; kræv `confirmed` kun efter verificeret charge (FR-007–FR-011, SC-003, C2, C11)
 - [x] T016 Opret `backend/src/adapters/payment-gateway/PaymentGateway.js` og Fake-adapter med styrbare success/declined/cancelled/pending/timeout/mismatch; returnér altid gatewayklassifikation `fake` (FR-012, C8, C11)
-- [ ] T017 Opret `backend/src/adapters/payment-gateway/NetsGateway.js` mod officielle test API, Hosted Payment Page og `Idempotency-Key` på charge; håndtér create-timeout uden ukritisk retry og notér verificerede kontoafvigelser i `.specify/research-fase1.md` (FR-005, FR-010, FR-011, C2)
+- [ ] T017 Opret `backend/src/adapters/payment-gateway/NetsGateway.js` mod officielle test API, Embedded Checkout på localhost og `Idempotency-Key` på charge; håndtér create-timeout uden ukritisk retry og notér verificerede kontoafvigelser i `.specify/research-fase1.md` (FR-005, FR-010, FR-011, C2)
 - [x] T018 Opret `backend/src/modules/payments/payment.service.js`: transaktionel/idempotent verify, verificér reference, beløb og `chargedAmount` før `confirmed`; usikker status forbliver `pending`; sæt `failure_reason` kun på verificeret udfald (FR-007–FR-011, C2, C9, C10)
 - [ ] T019 Opret `backend/src/modules/payments/webhook.routes.js` med HTTPS-only deployment, konstant-tidskontrol af Authorization, hurtig 200-ACK, deduplikering og fælles `verify()`-flow; webhookpayload er aldrig sandhedskilde (FR-007, C2)
 - [ ] T020 Opret `backend/src/modules/payments/expiry-job.js`; sæt kun `failed/expired`, når Nets har bekræftet annullering/udløb, ellers behold `pending`; gør job idempotent i `backend/src/server.js` (FR-008, FR-011, research-fase1 R6)
@@ -98,7 +98,7 @@ Nets-testkort og end-to-end verificering afventer ekstern testkontoopgave T082�
 - [x] T032 [US1] Flet `contracts/openapi-core.yaml` ind i `backend/openapi.yaml`; fase 2's `/admin/products`, `/admin/prices` og webhook udvider de samme paths og må ikke definere dem igen (C8)
 - [ ] T033 [US1] Udvid `backend/seed/index.js` med produktet Frokost (`kind = 'lunch'`) og priserne intern 3.095 øre og ekstern 6.190 øre (Prisoversigt.xlsx, spec Assumptions, C10)
 - [ ] T034 [P] [US1] Opret `frontend/app/(guest)/index.tsx` (forside med "Køb frokost") og `frontend/app/(guest)/lunch/index.tsx`: standard-HUB og sidst brugte salgssted forvalgt, mulighed for at skifte salgssted, frokost med pris (trin 1) (FR-002, FR-006, FR-031)
-- [ ] T035 [US1] Opret `frontend/app/(guest)/lunch/pay.tsx` med tydeligt valg `nets_test`/Fake og Nets Hosted Payment Page samt `frontend/app/(guest)/lunch/return.tsx` med sikkert verify/resume og API-polling med backoff; vis korrekt dansk status og ingen bekræftelse ved retur alene (FR-006–FR-012, FR-031, research-fase1 R5)
+- [ ] T035 [US1] Opret `frontend/app/(guest)/lunch/pay.tsx` med tydeligt valg `nets_test`/Fake og indlejret Nets testcheckout samt `frontend/app/(guest)/lunch/return.tsx` med sikkert verify/resume og API-polling med backoff; vis korrekt dansk status og ingen bekræftelse ved retur alene (FR-006–FR-012, FR-031, research-fase1 R5)
 - [ ] T036 [US1] Tæl trinene fra åbning af appen til betalingsskærmen og notér resultatet i `.specify/quickstart.md` (SC-001)
 
 **Checkpoint**: US1 kan demonstreres mod Fake; Nets-demonstration kræver gennemført T082–T084.
@@ -116,16 +116,17 @@ udtryk; tidligere køb og ubekræftede køb kan ikke åbnes.
 ### Tests for User Story 2 ⚠️
 
 - [ ] T037 [P] [US2] Unit test `backend/tests/unit/daily-theme.test.js`: samme dato → samme tema; to på hinanden følgende datoer i hele 2026 → forskellig palet; andet `DAILY_THEME_SECRET` → andet tema; dansk dato bruges omkring midnat (FR-014, C3)
-- [ ] T038 [P] [US2] Integrationstest `backend/tests/integration/lunch-receipt.test.js`: bekræftet i dag → 200 med `label = 'Testbetaling'`, dato, HUB, salgssted, tema; `pending`/`failed` → 409; køb fra i går → 410 og `canShowReceipt = false` i `mine`; en anden gæsts køb → 404 (FR-008, FR-013, FR-016)
+- [ ] T038 [P] [US2] Integrationstest `backend/tests/integration/lunch-receipt.test.js`: bekræftet billet inden for 10 minutter → 200 med gatewaymærkning, dato, HUB, salgssted og tema; `pending`/`failed` → 409; udløbet billet → 410 og `canShowReceipt = false` i `mine`; en anden gæsts køb → 404 (FR-008, FR-013, FR-016)
 
 ### Implementation for User Story 2
 
 - [x] T039 [US2] Opret `backend/src/lib/daily-theme.js` (HMAC-SHA256 af dansk dato, 12 paletter, 24 symboler, mønster-seed, ingen ens palet to dage i træk) (FR-014, research-fase1.md R4)
-- [ ] T040 [US2] Tilføj `GET /api/lunch/purchases/{id}/receipt` og `canShowReceipt` i `listMine()` i `backend/src/modules/lunch/` (FR-013, FR-016)
-- [ ] T041 [P] [US2] Opret `frontend/src/components/DailyThemePattern.tsx` (animeret mønster i dagens farver og symbol) og `frontend/src/components/PaymentScreen.tsx` (fuldskærm, "Testbetaling", stor dato, HUB og salgssted, ur med sekunder, ringeffekt ved berøring, læsbar på afstand) (FR-010, FR-013–FR-015, C3)
+- [x] T040 [US2] Tilføj `GET /api/lunch/purchases/{id}/receipt` og `canShowReceipt` i `listMine()` i `backend/src/modules/lunch/`; verificeret med Fake-flow for bekræftet køb, pending/failed-afvisning samt udløbet køb (FR-013, FR-016)
+- [ ] T041 [P] [US2] Videreudvikl de eksisterende `DailyThemePattern.tsx` og `PaymentScreen.tsx`: roterende temaringe, pulserende symbol, farvebjælke, berøringsanimation og reduced motion; vis beløb, HUB, salgssted, 10 minutters nedtælling og korrekt Fake/Nets-testmærkning. Test på fysiske enheder afventer (FR-010, FR-013–FR-015, C3, C12)
 - [ ] T042 [US2] Opret `frontend/app/(guest)/lunch/[purchaseId].tsx`, der åbnes automatisk fra `return.tsx` ved `confirmed` og kun viser skærmen, når `receipt` svarer 200 (FR-006, FR-008, FR-013)
 - [ ] T043 [US2] Opret `frontend/app/(guest)/purchases.tsx` (mine køb med status; knappen "Vis betalingsskærm" kun ved `canShowReceipt`) og et genvejskort til dagens betalte frokost på forsiden (FR-016)
 - [ ] T044 [US2] Gør PWA'en klar til iPhone: manifest, ikoner, `apple-mobile-web-app-capable`, låst stående format på betalingsskærmen og ingen dvale mens skærmen vises (Wake Lock, hvor browseren understøtter det) (FR-018, research-fase1.md R11)
+- [ ] T090 [US2] Verificér receipt på web/PWA, iOS og Android: bekræftet betaling viser beløb og dagens servertema; pending/failed og udløbet køb giver ingen receipt; serverfejl giver genforsøg uden ugyldig bekræftelse; berøring starter animation; reduced motion stopper bevægelse; responsivt layout passer til mobil/tablet/desktop (FR-013–FR-018, C2, C3, C12)
 
 **Checkpoint**: MVP (US1 + US2) kan demonstreres som PWA/iPhone-web; Nets-kortresultat markeres
 først gennemført efter T064/T082–T084.
@@ -141,14 +142,14 @@ pris; send pris/gæstetype fra klienten → ingen effekt.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T045 [P] [US3] Integrationstest `backend/tests/integration/users-guest-type.test.js`: ny gæst er ekstern; angivet intern uden bekræftelse → ekstern; mail uden lejerdomæne → 422; gyldigt link → intern (`confirmed_by = 'email'`); udløbet eller brugt link → 410; `confirmedGuestType` i `PATCH /api/me` → 400; tokenet står ikke i databasen i klartekst (FR-003, FR-004, C7)
-- [ ] T046 [P] [US3] Udvid `backend/tests/integration/lunch-price.test.js`: bekræftet intern → 3.095 øre; angivet intern → 6.190 øre; skift af standard-HUB ændrer forvalg i menuen (FR-002–FR-004, SC-008)
+- [x] T045 [P] [US3] Verificér gæstetypeflowet i `backend/tests/smoke/fake-lunch-flow.mjs`: ny gæst; intern uden bekræftelse; ugyldigt lejerdomæne; Mailpit; engangstoken uden login på tværs af enheder; rate limit; udløbet/genbrugt link; afvis manipulation af gæstetype/pris; token lagres hash'et (FR-003, FR-004, C7) – bestået 2026-12-09
+- [ ] T046 [P] [US3] Verificér serverbestemt ekstern/intern pris (6.190/3.095 øre), genindlæsning efter bekræftelse og HUB-forvalg via `backend/tests/smoke/fake-lunch-flow.mjs` (FR-002–FR-004, SC-008) – prisændring er verificeret 2026-12-09; HUB-forvalg mangler test
 
 ### Implementation for User Story 3
 
-- [ ] T047 [US3] Tilføj `PATCH /api/me` (navn, `defaultHubId`, `declaredGuestType`) i `backend/src/modules/users/` (FR-002, FR-003)
-- [ ] T048 [US3] Opret `backend/src/adapters/mail/MailSender.js` (SMTP via nodemailer) og endpoints `POST /api/me/guest-type/email-verification` og `/confirm` med hash af token og 24 timers udløb (FR-003, research-fase1.md R10)
-- [ ] T049 [P] [US3] Opret `frontend/app/(guest)/profile.tsx`: skift standard-HUB, "Jeg arbejder hos en lejer" med mailfelt, status "Afventer bekræftelse"/"Intern bekræftet", og `frontend/app/verify-email.tsx` til linket (FR-002, FR-003, FR-031)
+- [x] T047 [US3] Profilændring for navn, `defaultHubId` og deklareret gæstetype; bekræftet type og pris kan ikke sættes af klienten (FR-002, FR-003) – verificeret i smoke-test 2026-12-09
+- [x] T048 [US3] SMTP/Nodemailer-verificering med hash af engangstoken, domænetjek, 24 timers udløb, rate limit og bekræftelse uden login (FR-003, research-fase1.md R10) – verificeret i smoke-test 2026-12-09
+- [ ] T049 [P] [US3] Profilens gæstetypevalg, arbejdsmail, vedvarende status, gensendelse og verify-linkskærm (FR-002, FR-003, FR-031) – webbundle er bygget; manuel UI-/enhedstest afventer
 
 **Checkpoint**: US1–US3 virker hver for sig.
 
@@ -222,6 +223,7 @@ alle tre HUB'er, kilder kan skelnes, september afstemmer.
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 - [x] T061 [P] Opret `load/k6/lunch.js` (30 køb/min i 5 min, p95 < 2000 ms for statusopslag) og kør den; gem rapporten i `docs/test/independent-implementation-fase1.md`, og bevar gruppens `docs/test/k6-lunch.md` som historisk reference (FR-020, SC-002, research-fase1.md R7)
+  - Genkørt 2026-12-10 mod isoleret testdatabase; se `docs/test/k6-fase1-lokal.md`.
 - [ ] T062 [P] Gennemgå danske fejlbeskeder i `frontend/src/` og afprøv gæste-/adminsider fra `frontend/app/` på mobil, tablet og computer; registrér resultat i `docs/test/platform-review.md` (FR-031, C4)
 - [ ] T063 [P] Gennemgå logs fra `backend/src/` for adgangskoder, tokens, cookies, kortdata og personoplysninger; kontrollér secrets i git-historikken og dokumentér fund i `docs/test/security-review.md` (C7)
 - [ ] T064 EKSTERN AFHÆNGIGHED (Nets-konto): Gennemfør `.specify/quickstart.md` Nets-testkortflow på iPhone med registreret HTTPS URL; dokumentér faktisk dato, gateway, status, resultat og afvigelser i `docs/test/nets-demo.md`; kontrollér BPMN-krav om køkken og eksisterende kasse (FR-012, FR-017–FR-019, FR-032, SC-004, SC-005, C3, C10, C11)
@@ -308,5 +310,28 @@ og er ikke gentaget her.
 - [ ] T068 EKSTERN AFHÆNGIGHED (gruppens input): Udfyld "Egne ændringer" i `docs/prompts/2026-12-04-constitution.md`, `docs/prompts/2026-12-04-specify-fase1.md`, `docs/prompts/2026-12-07-plan-tasks-fase1.md` og `docs/prompts/2026-12-08-implement.md`; gruppen skriver egne valg/ændringer (Constitution 13)
 - [ ] T069 Skriv `docs/test/testrapport.md` med testpunkt, testfil, kørselsdato og faktisk resultat for begge faser; markér Nets-kontotests som ikke gennemført, indtil dokumenteret evidens foreligger (Constitution 11, SC-003)
 - [ ] T082 EKSTERN AFHÆNGIGHED (Nets-konto): Indhent test API-secret og webhook authorization sikkert fra virksomhedens testkonto, konfigurér kun lokale secrets i `.env` og verificér at ingen secret havner i repo, frontendbundle eller logs; dokumentér kun secret-navne/status i `docs/test/nets-demo.md` (FR-038, SC-015, C7)
-- [ ] T083 EKSTERN AFHÆNGIGHED (HTTPS-domæne/Nets-konto): Registrér fast HTTPS Hosted Payment Page return URL og webhook endpoint for testkontoen; test Nets → web PWA/Expo return og webhook 200-ACK, og dokumentér konfiguration uden credentials i `docs/test/nets-demo.md` (FR-035, SC-010, C2)
+- [ ] T083 EKSTERN AFHÆNGIGHED (Nets-konto): Verificér Embedded Checkout på localhost med testnøgler; test Nets → webretur. Webhook 200-ACK og HTTPS-deployment er valgfrit og afprøves kun ved ekstern udrulning, og dokumentér konfiguration uden credentials i `docs/test/nets-demo.md` (FR-035, SC-010, C2)
 - [ ] T084 EKSTERN AFHÆNGIGHED (Nets-konto): Gennemfør og registrér godkendt, afvist, annulleret og afventende testkortforløb fra `.specify/research-fase1.md`; bekræft backendens amount/reference/charge-verificering, idempotens og korrekt UI-mapping i `docs/test/nets-demo.md` (FR-005, FR-007–FR-012, SC-003, SC-011, SC-012, C2)
+- [x] T093 [US6] Beskyt login, registrering og linkbekræftelse med klientbaseret rate limit; adskil lokal demo fra tunnelporten og blokér demokonti, admin og Swagger på tunnelporten. Verificeret med unit- og lokale proxytests 2026-12-10; offentlig Quick Tunnel er ikke afprøvet med ændringen (FR-034a, C7).
+- [ ] T094 [US1] Verificér indlejret Nets testcheckout på localhost med faktiske testnøgler og testkort, herunder godkendt, afvist, annulleret, afventende, udløb og serververificeret beløb. Brugeren rapporterer en vellykket sandbox-betaling før seneste ændringer; øvrige statusser og flowet efter ændringerne afventer test.
+- [x] T095 [US3] Automatisk domæneopslag ved registrering, fiktive aktive lejere, Mailpit-verificering og serverbestemt gæstepris; testet i isoleret Fake-database 2026-12-10.
+- [x] T096 [US2] Serverfastsat billetudløb 10 minutter efter verificering, uændret ved genindlæsning og nyt login; Fake-smoketest og simuleret mobilbrowser-test af nedtælling/udløb bestået 2026-12-10. Nets-flowet skal gentestes efter ændringen.
+- [ ] T097 [US6] Verificér mobilnavigation, animation, reduced motion og billet på fysiske iPhone- og Android-enheder; web er kontrolleret i emuleret mobilbrowser.
+
+### Virksomhedsfeedback 10. december 2026
+
+- [ ] T098 Intern gæst kan betale for interne/eksterne portioner med serverpriser, snapshots og én betaling; kræver samlet browser- og Nets-regression.
+- [ ] T099 Billet udløber ved konfigureret lokal lukketid og bevarer historiske udløb; kræver regression af grænsetider og betalingsretur.
+- [ ] T100 Interaktiv mobilbetalingsskærm, dagligt tema og udløbet/afvist tilstand; kræver fysisk iOS/Android og samlet browserkontrol.
+- [ ] T101 Menulinks på profil og ved frokost; kræver interaktionstest på mobil og håndtering af utilgængelig side.
+- [ ] T102 Opdater analytics og OpenAPI; verificér transaktioner kontra portioner og kontrakt.
+
+### Forudbestilling – virksomhedsfeedback 10. december 2026
+
+- [x] T103 Datoer op til syv kalenderdage frem, hverdage og konfigurerede lukkedage, valideret server-side og i mobilkalender – verificeret i isoleret API- og 390 px browsertest.
+- [ ] T104 Én betaling for flere datoer, pris- og antalssnapshots og idempotent udstedelse af separate billetter.
+- [ ] T105 Kommende, aktive og udløbne billetter med backendstyrede serveringstider og dagsbestemt tema.
+- [ ] T106 Profil med dagens, kommende og tidligere billetter samt samlet købshistorik.
+- [ ] T107 Browser-, fake-, Nets Sandbox- og regressionstest inkl. tidsgrænser; markeres først efter fuld verifikation.
+
+- [x] T108 Dagens billet aktiveres efter verificering og kommende billetter fra lokal midnat indtil lukketid; isoleret fake-test og 40 unit-tests bestået. Nets-fejlsituationer afventer manuel regression.

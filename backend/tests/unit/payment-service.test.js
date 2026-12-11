@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakePaymentGateway } from '../../src/adapters/payment-gateway/FakePaymentGateway.js';
 import { PaymentService } from '../../src/modules/payments/payment.service.js';
+import { NetsGateway } from '../../src/adapters/payment-gateway/NetsGateway.js';
 
 function makeDb(payment) {
   return {
@@ -32,6 +33,28 @@ async function setup(outcome = 'approved', overrides = {}) {
 }
 
 describe('PaymentService', () => {
+  it('trækker ikke en reservation, når frokostens lukketid er passeret', async () => {
+    const { service, gateway } = await setup('approved', {
+      receipt_expires_at: new Date('2026-12-10T12:30:00Z'),
+      server_time: new Date('2026-12-10T12:31:00Z'),
+    });
+    const charge = vi.spyOn(gateway, 'charge');
+    await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'failed', failure_reason: 'expired' });
+    expect(charge).not.toHaveBeenCalled();
+  });
+  it('afstemmer et Nets-reservationssvar og verificerer træk server-til-server', async () => {
+    const payment = { id:'payment-id', status:'pending', amount_ore:6190, gateway_payment_id:'nexi-id', gateway_reference:'purchase-id' };
+    let charged = false;
+    const fetchImpl = vi.fn(async (_url, options) => {
+      if (options.method === 'POST') { charged = true; return { ok:true, status:201, json:async () => ({}) }; }
+      return { ok:true, status:200, json:async () => ({ payment:{ paymentId:'nexi-id', orderDetails:{ amount:6190, currency:'DKK', reference:'purchase-id' }, summary:{ reservedAmount:6190, chargedAmount:charged ? 6190 : 0 } } }) };
+    });
+    const gateway = new NetsGateway({ fetchImpl, settings:{ NETS_API_URL:'https://test.api.dibspayment.eu', NETS_API_SECRET:'placeholder', NETS_TIMEOUT_MS:1000 } });
+    const service = new PaymentService({ gateway, db:makeDb(payment) });
+    await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status:'confirmed' });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl.mock.calls[1][1].headers['Idempotency-Key']).toBe('payment-id');
+  });
   it('bekræfter først efter charge og efterfølgende statusopslag hos gatewayen', async () => {
     const { service, payment, onConfirmed } = await setup();
     await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'confirmed' });
@@ -39,7 +62,7 @@ describe('PaymentService', () => {
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
 
-  it.each([['declined','declined'],['cancelled','cancelled']])('gemmer verificeret %s som failed', async (outcome, reason) => {
+  it.each([['declined','declined'],['cancelled','cancelled'],['expired','expired']])('gemmer verificeret %s som failed', async (outcome, reason) => {
     const { service } = await setup(outcome);
     await expect(service.verifyByPurchaseId('purchase-id')).resolves.toMatchObject({ status: 'failed', failure_reason: reason });
   });
@@ -52,6 +75,8 @@ describe('PaymentService', () => {
   it.each([
     [{ amountOre: 6191 }, 'amount_mismatch'],
     [{ reference: 'another-purchase' }, 'amount_mismatch'],
+    [{ currency: 'EUR' }, 'amount_mismatch'],
+    [{ gatewayPaymentId: 'another-payment' }, 'amount_mismatch'],
   ])('afviser beløbs- eller referenceafvigelser', async (remoteOverride, reason) => {
     const { service } = await setup('approved');
     const gateway = service.gateway;

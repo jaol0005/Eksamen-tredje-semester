@@ -19,6 +19,11 @@ describe('dailyTheme', () => {
     expect(dailyTheme('2026-09-10', 'secret-one')).not.toEqual(dailyTheme('2026-09-10', 'secret-two'));
   });
 
+  it('skifter også farve over nytår', () => {
+    expect(dailyTheme('2026-12-31', 'unit-test-secret').colors)
+      .not.toEqual(dailyTheme('2027-01-01', 'unit-test-secret').colors);
+  });
+
   it('afviser ugyldige kalenderdatoer', () => {
     expect(() => dailyTheme('2026-02-31', 'unit-test-secret')).toThrow();
   });

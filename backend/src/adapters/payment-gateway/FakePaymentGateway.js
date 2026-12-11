@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from '../../config.js';
 
-const allowed = new Set(['approved', 'declined', 'cancelled', 'pending', 'timeout', 'amount_mismatch', 'reference_mismatch']);
+const allowed = new Set(['approved', 'declined', 'cancelled', 'expired', 'pending', 'timeout', 'amount_mismatch', 'reference_mismatch']);
 
 export class FakePaymentGateway {
   #payments = new Map();
@@ -28,9 +28,12 @@ export class FakePaymentGateway {
     const payment = this.#payments.get(gatewayPaymentId);
     if (!payment) throw Object.assign(new Error('Fake-betalingen blev ikke fundet.'), { code: 'GATEWAY_NOT_FOUND' });
     if (payment.outcome === 'timeout') throw Object.assign(new Error('Simuleret gateway-timeout.'), { code: 'GATEWAY_TIMEOUT' });
-    if (payment.outcome === 'declined' || payment.outcome === 'cancelled') return { status: payment.outcome, reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
-    if (payment.outcome === 'pending') return { status: 'pending', reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
+    if (payment.outcome === 'declined' || payment.outcome === 'cancelled') return { gatewayPaymentId, currency: 'DKK', status: payment.outcome, reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
+    if (payment.outcome === 'expired') return { gatewayPaymentId, currency: 'DKK', status: 'expired', reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
+    if (payment.outcome === 'pending') return { gatewayPaymentId, currency: 'DKK', status: 'pending', reference: payment.reference, amountOre: payment.amountOre, chargedAmountOre: 0 };
     return {
+      gatewayPaymentId,
+      currency: 'DKK',
       status: payment.status === 'charged' ? 'charged' : 'reserved',
       reference: payment.outcome === 'reference_mismatch' ? `${payment.reference}-other` : payment.reference,
       amountOre: payment.outcome === 'amount_mismatch' ? payment.amountOre + 1 : payment.amountOre,
@@ -44,6 +47,6 @@ export class FakePaymentGateway {
     if (payment.chargeKey && payment.chargeKey !== idempotencyKey) throw new Error('Charge findes allerede med en anden idempotency key.');
     payment.chargeKey = idempotencyKey;
     payment.status = 'charged';
-    return { status: 'charged', chargedAmountOre: payment.amountOre, reference: payment.reference };
+    return { status: 'charged', chargedAmountOre: payment.amountOre, reference: payment.reference, currency: 'DKK' };
   }
 }

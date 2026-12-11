@@ -8,11 +8,12 @@ Den beskriver ikke koden. Fase 2 har sin egen guide i [quickstart2.md](./quickst
 ## Forudsætninger
 
 - Docker og Docker Compose.
-- `.env` oprettet ud fra `.env.example`; vælg eksplicit `PAYMENT_GATEWAY=nets_test` eller `fake`.
-  Nets credentials og webhook authorisation indsættes kun lokalt fra virksomhedens testkonto og
-  må aldrig deles eller committes. Angiv HTTPS `PUBLIC_WEB_URL` og `DAILY_THEME_SECRET`.
-- PWA/API kører på samme origin i Compose. Til Nets og fysisk telefon kræves HTTPS med identisk
-  registreret return URL; lokalt HTTP er kun til fake/offline demo.
+- `.env` oprettet ud fra `.env.example`; behold `PAYMENT_GATEWAY=fake` til lokale kontroller.
+  Secret API Key står kun i `NETS_API_SECRET`; `NETS_CHECKOUT_KEY` bruges af den indlejrede
+  testcheckout i browseren. Brug kun testnøgler, og commit dem aldrig. `NETS_WEBHOOK_AUTH` er
+  en separat lokal callback-hemmelighed, ikke en Nexi-nøgle.
+- PWA/API kører på samme origin i Compose. Nets Sandbox og fake kan demonstreres via
+  `http://localhost:8080`; en fysisk telefon kræver en separat tilgængelig løsning.
 - Web bruger cookie + CSRF; native bruger SecureStore. Native builds og appbutikspublicering er
   ikke en del af eksamensafprøvningen.
 - Kassesystemets eksportfiler (ti `HUB* … 2026-09/10 … .xlsx`) lagt i `data/kassedata/`.
@@ -68,12 +69,50 @@ virksomhedens Nets-konto.
   De to forløb må aldrig blandes. Testkorteksempler står i research-fase1.md; credentials og
   kortdata må ikke indgå i logs eller dokumentation.
 
+## Nets/Nexi Embedded Checkout på localhost
+
+Brug `http://localhost:8080` med `PUBLIC_WEB_URL` og `WEB_ORIGIN` sat til samme adresse.
+Indsæt kun Nets-testmiljøets Secret Key i `NETS_API_SECRET` og Checkout Key i
+`NETS_CHECKOUT_KEY` i `.env`. Checkout Key bruges af Nets' browserbibliotek; Secret Key
+forbliver på serveren. Sæt `PAYMENT_GATEWAY=nets_test` først, når begge er konfigureret,
+og genopret API. Brug udelukkende testkort. Nets' formular er indlejret, og backend
+verificerer id, reference, DKK, beløb og træk før bekræftelse. `PAYMENT_GATEWAY=fake`
+er alternativ til offline demonstration. Lokalt udelades webhooks; de kan aktiveres
+med HTTPS-adresse og `NETS_WEBHOOK_AUTH`. En Nets-testbetaling er manuelt rapporteret
+gennemført; billetændringerne skal gentestes med Nets. Ingen tunnel er nødvendig på localhost.
+
 ## 4. Gæstetype og pris (US3, SC-008)
 
-1. Log ind som "angivet intern, ikke bekræftet" → frokost koster 61,90 kr.
-2. Profil → "Jeg arbejder hos en lejer" → mail med lejerdomæne → åbn linket i Mailpit → status
-   "Intern bekræftet" → frokost koster 30,95 kr.
-3. I Swagger UI: `POST /api/lunch/purchases` med `"price": 1` eller `"guestType": "internal"` → 400.
+De følgende virksomheder, domæner og personer er fiktive; produktion kræver faktiske,
+godkendte lejerdata. HUB-tilknytningen er en demonstrationsvejledning, da lejer-tabellen
+ikke indeholder en HUB-reference:
+
+| Virksomhed | Eksempel på arbejdsmail | Foretrukken HUB |
+|---|---|---|
+| Nordic Demo | `mia@nordic.example` | HUB1 |
+| Future Design | `noah@futuredesign.example` | HUB2 |
+| Urban Solutions | `sam@urbansolutions.example` | HUB3 |
+
+Opret en ny profil med dit eget testnavn og en selvvalgt testadgangskode. Registreringen
+bruger ét e-mailfelt. Ved kendt domæne sendes en mail til Mailpit, og prisen er ekstern,
+indtil engangslinket er bekræftet. En ukendt mail kan bruges til ekstern gæst; arbejdsmail
+kan efterfølgende tilføjes i profilen. Admin kan oprette og deaktivere lejere og administrere
+domæner via administrations-API'et.
+
+En bekræftet betalings visuelle billet gælder 10 minutter fra serververificering. Det er en
+designantagelse til afklaring med Madkastellet og dokumenterer ikke, at frokosten er afhentet.
+Bevægelse og nedtælling gør statiske screenshots lettere at opdage, men forhindrer ikke
+skærmoptagelse eller anden kopiering. Betalingen bliver stående i købshistorikken.
+
+1. Registrér ekstern gæst → profilstatus "Ekstern gæst" → frokost koster 61,90 kr.
+2. Registrér en gæst med en fiktiv arbejdsmail fra `lessee_domains`, find mailen i Mailpit
+   (`http://localhost:8025`), og bekræft manuelt på link-siden. Linket virker uden den oprindelige
+   login-session.
+3. Ny intern profil viser "Afventer bekræftelse" og fortsat ekstern pris 61,90 kr.; efter
+   bekræftelse genindlæs menuen og kontrollér intern pris 30,95 kr.
+4. Profilens **Send eller gensend bekræftelseslink** begrænses til ét link pr. minut og fem pr.
+   time. Domæne uden aktiv lejer giver 422.
+5. Forsøg at sende `confirmedGuestType`, `amountOre` eller `guestType` i profil-/købsrequest → 400.
 
 ## 5. Admin og fejlkoder (US4)
 
@@ -106,3 +145,13 @@ docker compose --profile load run --rm k6 run /scripts/lunch.js
 
 Forventet: tærsklen `p(95)<2000` for statusopslag er opfyldt ved 30 køb/min (mod
 `FakePaymentGateway`).
+
+## Manuel test af virksomhedsfeedback
+
+Log ind som verificeret intern gæst, vælg HUB og salgssted før lukketid, og vælg egen frokost samt to eksterne: 30,95 + 2 × 61,90 = 154,75 kr. for tre personer. Prøv også kun eksterne gæster. Kontrollér samlet betaling, antal, dagsfarve, bevægelse og gyldighed på billetten og i historikken. Ugens menu åbnes i en separat browserfane. Test efter lukning skal afvise et nyt køb. Nets bruger kun Sandbox-testkort. HUB1 lukker foreløbigt 13.30 og HUB2/HUB3 14.00; Kayīs og Madboderne afventer bekræftelse.
+
+## Forudbestilling af frokost
+
+Vælg salgssted og derefter enkelte tilgængelige datoer eller alle tilgængelige dage. Perioden er i dag og de næste syv kalenderdage, og dagens frokost kan købes fra kl. 00.00 indtil salgsstedets lukketid. Billetten er aktiv fra verificering på betalingsdagen eller fra midnat på en fremtidig frokostdato. Weekender er foreløbigt lukkede; særlige lukkedage administreres pr. salgssted. Vælg eventuelle eksterne ledsagere, kontrollér pris pr. dato og betal samlet. Hver betalt dato vises som en billet under Profil. En kommende billet har neutral baggrund indtil frokostdatoens midnat. Test altid med Fake eller Nets Sandbox og aldrig rigtige kortoplysninger.
+
+Billetaktivering fra lokal midnat er vores fortolkning af ønsket om heldagsgyldighed. Køkkenets åbningstid angiver fortsat serveringens start.

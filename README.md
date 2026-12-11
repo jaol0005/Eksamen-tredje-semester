@@ -26,7 +26,7 @@ docker compose ps
 - Mailpit: <http://localhost:8025>
 - API health: <http://localhost:8080/api/health>
 
-Kør et gennemgående lokalt smoke-forløb (opretter og rydder kun sin egen tilfældige testbruger og
+Med `PAYMENT_GATEWAY=fake` kan du køre et gennemgående lokalt smoke-forløb (opretter og rydder kun sin egen tilfældige testbruger og
 betaling i det særskilte fase 1-datavolume):
 
 ```bash
@@ -63,12 +63,13 @@ testen. Brug ikke Nets-miljøet til k6.
 
 ### Nets/Nexi testmiljø
 
-Fake er en simuleret betaling uden eksterne nøgler. Nets testmiljø vælges eksplicit med
-`PAYMENT_GATEWAY=nets_test` og kræver en Nets/Nexi testkonto, test API-secret, webhook authorization
-og offentlig HTTPS-returadresse. NetsGateway afviser produktions-endpoints og HTTP-returadresser.
-Sæt kun testnøgler i `.env`; de sendes aldrig til frontend. Faktisk Nets-testkortbetaling er endnu
-ikke verificeret, fordi konto, credentials og registreret HTTPS-endpoint er eksterne afhængigheder.
-Der må ikke bruges rigtige penge.
+Fake er en simuleret betaling uden eksterne nøgler. Nets testmiljø vælges med
+`PAYMENT_GATEWAY=nets_test`; indsæt testkontoens Secret Key i `NETS_API_SECRET` og dens offentlige
+Checkout Key i `NETS_CHECKOUT_KEY` i `.env`. Sæt `PUBLIC_WEB_URL` og `WEB_ORIGIN` til
+`http://localhost:8080`, og genopret API. Den indlejrede Nets-formular bruger kun testkort.
+Secret Key forbliver på serveren; Checkout Key bruges af Nets' browserbibliotek. Webhook er
+valgfrit på localhost og kan bruges ved senere HTTPS. Produktionsendpoints er blokeret. Faktisk
+Nets-testbetaling er endnu ikke verificeret i denne branch. Se `.specify/quickstart.md`.
 
 ## Lokale kvalitetskontroller
 

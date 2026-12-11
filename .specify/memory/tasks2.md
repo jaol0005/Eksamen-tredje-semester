@@ -65,10 +65,10 @@ takeaway kan starte med FakePaymentGateway. Nets live-test er en separat ekstern
 
 ## Phase 3: User Story 1 – Gæsten bestiller og betaler takeaway (Priority: P1) 🎯 MVP
 
-**Goal**: Gæsten kan bestille en eller flere retter til et afhentningstidspunkt, betale via Nets
+**Goal**: Gæsten kan bestille et antal portioner af dagens ret i valgt HUB til et afhentningstidspunkt, betale via Nets
 og se en ordrebekræftelse.
 
-**Independent Test**: Bestil to retter med Fake → bekræftet betaling/ordre; afvist, annulleret,
+**Independent Test**: Bestil to portioner af dagens ret med Fake → bekræftet betaling/ordre; afvist, annulleret,
 pending og timeout giver ingen køkkenordre. Nets-testkort er en separat ekstern accepttest.
 
 ### Tests for User Story 1 ⚠️
@@ -81,16 +81,16 @@ pending og timeout giver ingen køkkenordre. Nets-testkort er en separat ekstern
 
 ### Implementation for User Story 1
 
-- [ ] T030 [US1] Migration `backend/migrations/004_takeaway.js` (efter fase 1's 001–003): `takeaway` som tilladt værdi i `products.kind`, `product_outlets`, `takeaway_settings`, `takeaway_orders` (UNIQUE `payment_id` og (`outlet_id`, `pickup_date`, `daily_number`)), `takeaway_order_lines` (data-model.md)
+- [ ] T030 [US1] Migration `backend/migrations/004_takeaway.js` (efter fase 1's 001–003): `takeaway` som tilladt værdi i `products.kind`, `daily_takeaway_menu`, `takeaway_settings`, `takeaway_orders` (UNIQUE `payment_id` og (`outlet_id`, `pickup_date`, `daily_number`)), `takeaway_order_lines` (data-model.md)
 - [ ] T031 [P] [US1] Opret `backend/src/modules/takeaway/slots.js`: ledige tidspunkter og validering ud fra `takeaway_settings` i dansk tid (FR-005, FR-006, research.md R4)
 - [ ] T032 [P] [US1] Opret `backend/src/modules/takeaway/order-number.js`: næste `daily_number` i transaktionen og formatet "T-042" (FR-014, R6)
 - [ ] T033 [US1] Opret `backend/src/modules/takeaway/takeaway.service.js`: `getMenu()`, `createOrder()` (validering af retter/salgssted, serverpris via `catalog.priceFor()` (fase 1 T024) ud fra bekræftet gæstetype, linjer, betaling via `PaymentService.start()` med `purpose = 'takeaway'`), `onPaymentConfirmed()` → `paid` og `onPaymentFailed()` → `failed` (FR-003, FR-004, FR-008, FR-009–FR-012)
 - [ ] T034 [US1] Opret `backend/src/modules/takeaway/guest.routes.js` med outlets (kun salgssteder med afhentningsopsætning), menu, slots, orders, orders/mine, orders/{id}, orders/{id}/verify og zod-skemaer (FR-003–FR-015)
 - [ ] T035 [US1] Flet `contracts/openapi-takeaway.yaml` ind i `backend/openapi.yaml` ved siden af `openapi-core.yaml` (fase 1 T032). Takeaway-kontrakten tilføjer kun nye paths og definerer ikke `/admin/products`, `/admin/prices` eller webhooket igen (FR-032, C8)
-- [ ] T036 [US1] Udvid `backend/seed/index.js` med takeaway-retterne fra kassedataene, priser (4.000 øre for alle retter inkl. *Dagens kage* og for begge gæstetyper), `product_outlets` og `takeaway_settings` for HUB1–3 (spec Assumptions, C10)
-- [ ] T037 [P] [US1] Opret `frontend/app/(guest)/takeaway/index.tsx`: valg af HUB og afhentningssted (standard-HUB forvalgt), menu og kurv med antal (trin 1) (FR-003, FR-004, FR-005)
+- [ ] T036 [US1] Udvid `backend/seed/index.js` med fiktive dagens ret-data og antagne priser samt `takeaway_settings` for kantinerne i HUB1–3 (spec Assumptions, C10)
+- [ ] T037 [P] [US1] Opret `frontend/app/(guest)/takeaway/index.tsx`: valg af HUB og afhentningssted (standard-HUB forvalgt), dagens ret og antal portioner (trin 1) (FR-003, FR-004, FR-005)
 - [ ] T038 [P] [US1] Opret `frontend/app/(guest)/takeaway/time.tsx`: dag og tidspunkt med første ledige forvalgt (trin 2) (FR-005, FR-007)
-- [ ] T039 [US1] Opret `frontend/app/(guest)/takeaway/pay.tsx` med fælles `PaymentService` og gatewayklassifikation; start Hosted Payment Page, brug platformens sikre return route/resume og vis pending indtil backend verify (trin 3–4) (FR-007, FR-009–FR-014, FR-033–FR-036)
+- [ ] T039 [US1] Opret `frontend/app/(guest)/takeaway/pay.tsx` med fælles `PaymentService` og gatewayklassifikation; start eksisterende Nets Embedded Checkout, brug platformens sikre return route/resume og vis pending indtil backend verify (trin 3–4) (FR-007, FR-009–FR-014, FR-033–FR-036)
 - [ ] T040 [US1] Opret `frontend/app/(guest)/takeaway/[orderId].tsx`: ordrebekræftelse med "Testbetaling", T-nummer, retter, beløb, sted, tid og dagens visuelle udtryk fra fase 1 (`DailyThemePattern`, fase 1 T039 og T041) (FR-013, FR-014, C3)
 - [ ] T041 [US1] Opret `frontend/app/(guest)/takeaway/mine.tsx`: kommende/tidligere bestillinger med ordrestatus og særskilt paymentStatus; vis “Ikke gennemført” for declined/cancelled/expired (FR-015, FR-036)
 - [ ] T042 [US1] Tæl trinene i flowet og notér resultatet i `.specify/quickstart2.md` (SC-001)
@@ -161,7 +161,7 @@ betalte bestillinger er uændrede.
 
 ### Implementation for User Story 4
 
-- [ ] T057 [US4] Tilføj `PUT /api/admin/products/{productId}/outlets` (rækker i `product_outlets`) i `backend/src/modules/takeaway/admin.routes.js`. Takeaway-retter og deres priser oprettes med fase 1's admin-routes (T052) med `kind = 'takeaway'` (FR-023)
+- [ ] T057 [US4] Tilføj vedligeholdelse af dagens ret pr. HUB og dato i `backend/src/modules/takeaway/admin.routes.js`, og genbrug fælles prisarkitektur (FR-023)
 - [ ] T058 [US4] Opret `PUT /api/admin/outlets/{id}/takeaway-settings` i `backend/src/modules/takeaway/admin.routes.js` med validering (start < slut, interval 5–60) (FR-024)
 - [ ] T059 [P] [US4] Opret `frontend/app/(admin)/takeaway-products.tsx` og `frontend/app/(admin)/takeaway-settings.tsx` (FR-023, FR-024, FR-025)
 
@@ -280,3 +280,11 @@ gentaget her. Numrene fortsætter efter T069.
 - [ ] T089 [P] [US5] Tilføj integrationstest i `backend/tests/integration/reporting-view.test.js` for fælles frokost/takeaway `reporting.v_sales`, `source`, `is_test`, gateway/statusfelter og read-only `tableau_reader` (FR-026–FR-029, SC-006–SC-007)
 - [ ] T090 [US1] Verificér at takeaway-retur bruger Expo Router/deep link eller verified app link fra fase 1 og samme backendstatus-endpoint; dokumentér PWA fallback i `.specify/quickstart2.md` (FR-033–FR-036, SC-009–SC-012)
 - [ ] T091 [P] Kør syntaks-/kontrakttjek af `contracts/openapi-core.yaml` + `contracts/openapi-takeaway.yaml` og dokumentér resultater/afvigelser i `docs/test/api-contracts.md`; kontrollér cookie- eller bearer-auth på læsekald samt cookie+CSRF eller bearer på mutationer; udfør først efter kontrakterne er flettet i backend (C7, C8)
+
+### Justering efter virksomhedsafklaring 10. december 2026
+
+- [ ] T094 Tilpas fase 2-kontrakt og datamodel til én dagens ret pr. HUB og dag, én ordrelinje med portionsantal samt afhentning i HUB1–3-kantinerne; bevar ordresnapshot og eksisterende status- og rapporteringskrav.
+- [ ] T095 Afklar takeaway-priser, bestillingsfrister, menukilde og om en intern gæst må betale for eksterne gæster. Indtil da er priser, frister og menuer fiktive antagelser; betaling for andre er ikke et krav.
+- [ ] T096 Justér tests og køkkenoversigt til antal portioner pr. HUB, dag og tidspunkt; vis kun verificeret betalte bestillinger.
+
+Ældre opgaver om flere forskellige retter eller katalogudvidelse fortolkes efter T094–T096; de kræver ikke et produktkatalog til gæsten. Ingen fase 2-kode er implementeret.

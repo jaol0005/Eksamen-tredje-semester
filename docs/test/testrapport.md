@@ -50,3 +50,22 @@ Kravet er under 2 sekunder (p95) ved mindst 22 transaktioner i minuttet.
   skal stå i `docs/test/nets-demo.md`.
 - Betalingsskærmens udseende og berøring på en fysisk telefon. Det er afprøvet manuelt i
   browserens mobilvisning.
+
+### Virksomhedsfeedback – lokal udvikling 10. december 2026
+
+- Isoleret PostgreSQL-database og FakePaymentGateway: migration, registrering og Mailpit-verificering, backendbestemt gæstetype og pris, én intern, én ekstern, én intern + to eksterne samt kun eksterne bestod. Parallelle ens betalingsforsøg genbrugte købet. Lukket salgssted blev afvist; betaling og portionsantal kunne læses i rapporteringsvisningen.
+- Browser, 390 px: registrering, Mailpit-link, intern status, 154,75 kr. for tre personer, fake-checkout og billet gennemført. En særskilt simuleret billet blev visuelt kontrolleret: baggrundsformer bevægede sig og reagerede ved tryk. Dette er ikke en fysisk iOS- eller Android-test.
+- 40 unit-tests bestod i en særskilt testinstallation. Frontend typecheck og OpenAPI YAML-parse bestod.
+- Den tidligere oplyste vellykkede Nets Sandbox-betaling var før disse ændringer. Godkendt og afvist Nets-gruppebetaling samt afventende status skal afprøves igen i Nets Sandbox; de er ikke verificeret af ovenstående fake-test. Kayīs/Madboderne kræver bekræftede frokostlukketider.
+
+### Forudbestilling – isoleret test
+
+En isoleret PostgreSQL-database og FakePaymentGateway blev brugt til at kontrollere migration, registrering og Mailpit, tidligere og ikke-tilgængelige datoer, prismanipulation, én/flere/alle tilgængelige datoer, samlet pris, parallelle og gentagne betalingsforsøg, separat kommende billet pr. dato, aktivt tema kun inden for billettens tidsrum, udløb, lukkedage og rapportering. Et fuldt forløb i Chrome ved 390 px omfattede registrering, Mailpit, tre datoer for én intern og to eksterne (464,25 kr.), én fake-betaling, tre kommende billetter og samlet købshistorik. Fysiske native enheder og en faktisk Nets Sandbox-betaling for flere datoer er ikke testet; disse kræver manuel verifikation. Tests af aktive og udløbne billetter benyttede ændrede tidspunkter alene i den isolerede testdatabase.
+
+### Morgenkøb – 11. december 2026
+
+I en isoleret FakePaymentGateway-database bestod test af lokal midnat, kl. 08.18, åbningstid, tidspunktet før lukning og lukketid i Europe/Copenhagen samt sommertid, weekend, konfigureret lukkedag og syvdagesperioden. Et simuleret køb før åbning gav en betalt billet uden aktivt tema; isolerede testtidspunkter kontrollerede efterfølgende aktiv og udløbet billet. Samme morgenkøb og neutral billet blev gennemført i Chrome ved 390 px. Den opdaterede API viste dagens dato som tilgængelig før åbning. Nets blev ikke genafprøvet i denne fejlrettelse.
+
+### Fase 1 – afsluttende billetgyldighed
+
+Brugeren har manuelt verificeret registrering, e-mailverificering, intern pris, Nets Sandbox-betaling, forudbestilling og morgenkøb. I isoleret Fake-miljø er morgenkøb efterfulgt af aktiv billet med dagens tema, fremtidig neutral billet, udløb, lukkedage samt lokal midnat og sommertid testet. Aktivering fra midnat er vores fortolkning af ønsket om heldagsgyldighed. Fuld Nets-regression for alle fejlsituationer kræver fortsat manuel test.

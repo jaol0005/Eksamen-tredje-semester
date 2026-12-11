@@ -92,7 +92,7 @@ udløb logger brugeren ind igen. Cookie slettes og session tilbagekaldes ved log
 | `id` | uuid PK | Bruges som `order.reference` hos Nets |
 | `payment_id` | FK → payments, UNIQUE | Præcis én betaling pr. køb (FR-009) |
 | `product_id` | FK → products | `kind = 'lunch'` |
-| `service_date` | date | Dansk dato for købet; betalingsskærmen kan kun åbnes denne dag (FR-016) |
+| `service_date` | date | Dansk dato for købet; visuel billet udløber 10 minutter efter verified `confirmed_at` (FR-016) |
 
 Status, beløb, salgssted og gæstetype læses fra `payments`, så de kun står ét sted (3NF).
 
@@ -145,3 +145,13 @@ til `public`.
 
 Visningsnavne i Tableau er danske (Kilde, App, Historisk import, Testbetaling), jf. constitution
 "Teknologiske rammer".
+
+Fiktive lejere Nordic Demo (`nordic.example`, demo HUB1), Future Design (`futuredesign.example`, demo HUB2) og Urban Solutions (`urbansolutions.example`, demo HUB3) indlæses additivt. Eksisterende lejer-model gemmer ikke HUB-tilknytning; HUB er kun en testvejledning. Produktion kræver faktiske godkendte lejerdata.
+
+## Frokostledsagere og lukketider – feedback 10. december 2026
+
+`outlets.lunch_close` er lokal lukketid. `lunch_purchases` gemmer `internal_count`, `external_count`, de to enhedspriser i øre og `receipt_expires_at` som snapshots; historiske rækker med NULL bevarer den tidligere beregnede gyldighed og én portion med den daværende betalingstype. `reporting.v_sales` opdeler interne og eksterne linjer, `v_daily_sales` summerer portioner, og `v_lunch_transactions` har én række pr. betaling med status og betalingstidspunkt. Sammenlign ikke antal linjer i `v_sales` med antal transaktioner. Historiske priser opdateres ikke.
+
+## Forudbestilling
+
+`payments.request_key` beskytter gentagne forsøg pr. bruger. `lunch_tickets` indeholder én række pr. frokostdato med ordre, dato, start- og sluttid, antal, enhedspriser og dagsbeløb. Den eksisterende betaling gemmer samlet beløb og status. `outlets.lunch_open` og `outlet_closures` beskriver servering og ekstra lukkedage. Rapporteringen bruger betalingsdato og frokostdato særskilt og medtager kun bekræftede betalinger. Gamle betalinger bevarer deres tidligere billet og udløbstid.
