@@ -117,7 +117,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: Bestilling med paymentStatus og orderStatus }
+        '200': { description: Bestilling med paymentStatus/orderStatus og receiptTheme ved bekræftet betaling; temaet er kun til kvittering, ikke afhentningsbevis }
         '404': { $ref: '#/components/responses/Error' }
   /staff/takeaway:
     get:
@@ -498,7 +498,7 @@ paths:
         - bearerAuth: []
       tags: [lunch]
       summary: Bed backenden verificere betalingen hos Nets (FR-007)
-      description: Klienten kan ikke selv melde betalingen gennemført; kaldet udløser kun PaymentService.verify(). Ved bekræftet kombineret køb returneres overviewTheme med serverens dagsfarver til en betalingsoversigt, der ikke er en billet.
+      description: Klienten kan ikke selv melde betalingen gennemført; kaldet udløser kun PaymentService.verify(). Efter bekræftet betaling returneres receiptTheme til kvittering; kombineret køb har også overviewTheme. Temaerne udsteder ikke en billet.
       responses:
         '200': { description: Status efter verificering, content: { application/json: { schema: { $ref: '#/components/schemas/Purchase' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }

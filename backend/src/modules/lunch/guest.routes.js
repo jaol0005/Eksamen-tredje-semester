@@ -60,7 +60,7 @@ router.get('/lunch/purchases/:purchaseId', authenticate, requireRole('guest'), v
 router.post('/lunch/purchases/:purchaseId/verify', authenticate, requireMutationProtection, requireRole('guest'), validate(idInput, 'params'), async (request, response) => {
   await verifyPurchase(request.auth.user, request.params.purchaseId);
   const purchase = await purchaseById(request.auth.user, request.params.purchaseId);
-  return response.json(purchase.status==='confirmed'&&purchase.takeaway ? {...purchase,overviewTheme:dailyTheme()} : purchase);
+  return response.json(purchase.status==='confirmed' ? {...purchase,receiptTheme:dailyTheme(),...(purchase.takeaway?{overviewTheme:dailyTheme()}: {})} : purchase);
 });
 
 router.get('/lunch/purchases/:purchaseId/receipt', authenticate, requireRole('guest'), validate(idInput, 'params'), async (request, response) => {
