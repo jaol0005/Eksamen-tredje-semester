@@ -11,7 +11,8 @@
     60,95 kr.
   - Drop nedtælling.
   - Tilføj ugens menukort, fx via et API, der henter menuen hver søndag.
-- **Opfølgning:** "ja, commit og push og ret spec og plan også"
+- **Opfølgning:** "ja, commit og push og ret spec og plan også" og "tilføj tasks til tasks.md og
+  tasks2.md også"
 - **Formål:** At tilpasse PoC'en, spec og plan til kundens feedback før aflevering.
 
 ## Resultat
@@ -29,6 +30,9 @@
 - **Tableau:** `reporting.v_sales` deler et køb med gæster i medarbejder og gæster;
   `v_daily_sales` tæller personer.
 - Spec (`spec.md`, `spec2.md`), plan (`plan.md`, `plan2.md`), kontrakten og README er opdateret.
+- Tasks: Phase 10 i `tasks.md` (T074–T091) og `tasks2.md` (T092–T094); det udførte er markeret [X],
+  de åbne er dokumentation (T087, T094), skærmbilleder (T088), egne ændringer (T089), menu-API (T090)
+  og en udskudt aktiveringsmail (T091).
 - Tests: 25 backend-testfiler med 232 tests og 15 frontend-tests bestået; typecheck, ESLint og
   Prettier er rene. API'et er røgtestet i Docker. Skærmene er ikke set i en browser af Claude.
 
@@ -36,7 +40,6 @@
 
 - Mailen verificeres ikke ved oprettelse af profil; en aktiveringsmail kan tilføjes senere.
 - Madkastellets menu-API kendes ikke; formatet i `HttpMenuSource` skal tilpasses, når det kendes.
-- `tasks.md` og `tasks2.md` er ikke opdateret med nye tasks for ændringerne.
 
 ## Egne ændringer
 

@@ -265,3 +265,16 @@ gentaget her. Numrene fortsætter efter T069.
 - [X] T071 Migration `backend/migrations/006_reporting_takeaway_details.js`: udvid `reporting.v_sales` med `ordered_at_local`, `pickup_at_local` og `status` (fx Udleveret, Ikke afhentet, Betalt; "Ukendt" for historiske data) som i data-model.md, og tilføj `reporting.v_takeaway_lines` med én række pr. ret (bestilling, HUB, salgssted, gæstetype, produkt, antal, beløb i øre, status); `GRANT SELECT` til `tableau_reader`; test først i `backend/tests/integration/reporting-view.test.js`, at en "Ikke afhentet" og en "Udleveret" bestilling kan skelnes, og at linjerne summerer til bestillingens beløb; opdatér `docs/tableau/README.md` per FR-021, FR-026, FR-028, SC-006, US5/AC1 (partial)
 - [X] T072 Vis kun dagens visuelle udtryk på en ordrebekræftelse, hvis afhentningsdagen er i dag (dansk tid), så en bestilling fra en tidligere dag ikke ligner en fra i dag; ret `toOrderDto` i `backend/src/modules/takeaway/takeaway.service.js` og teksten i `frontend/app/(guest)/takeaway/[orderId].tsx`; test i `backend/tests/integration/takeaway-payment.test.js` per FR-014, Constitution 3 (partial)
 - [X] T073 Lad gæsten springe trin 2 over: vis det forudvalgte første ledige afhentningstidspunkt på menusiden `frontend/app/(guest)/takeaway/index.tsx` med en knap direkte til betaling og et link til at ændre tiden; opdatér trintællingen i `.specify/quickstart2.md` per FR-007, SC-001 (partial)
+
+---
+
+## Phase 10: Feedback fra Martine (2026-12-11)
+
+Tilføjet efter Martines feedback på PoC'en (001 spec, Clarifications session 2026-12-11; spec2 og
+plan2 har en note øverst). For takeaway betyder det kun, at gæstetypen er væk, og at alle betaler
+medarbejderprisen. Fælles ændringer i kernen ligger i tasks.md, Phase 10 (T074–T091). Numrene
+fortsætter efter T091. Implementeret i commit `1f10183`.
+
+- [X] T092 [US1] Takeaway bruger altid medarbejderprisen (`prices.guest_type = 'internal'`): `getMenu` og `createOrder` i `backend/src/modules/takeaway/takeaway.service.js` og `GET /api/products` i `backend/src/modules/catalog/routes.js` slår ikke længere brugerens gæstetype op; `takeaway_orders.guest_type` er altid `internal`; tests i `takeaway-price.test.js` (medarbejderpris for alle, gæstepris bruges ikke), `takeaway-admin.test.js` og `reporting-view.test.js` per FR-001, FR-003, FR-008
+- [X] T093 [P] [US4] Admin: `frontend/app/admin/takeaway-products.tsx` viser medarbejderprisen, og `admin/products.tsx` viser kun medarbejderpris for takeaway-retter per FR-022
+- [ ] T094 Opdatér `.specify/data-model.md` og `.specify/quickstart2.md`, så de beskriver medarbejderprisen i stedet for gæstetype (testbrugerne hedder nu `mette@klp.test` osv.) per Constitution 12

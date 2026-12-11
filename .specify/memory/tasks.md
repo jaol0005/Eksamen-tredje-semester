@@ -276,3 +276,41 @@ og er ikke gentaget her.
 
 - [ ] T068 CRITICAL: Udfyld afsnittet "Egne ændringer" i `docs/prompts/2026-12-04-specify-fase1.md`, `docs/prompts/2026-12-07-plan-tasks-fase1.md` og `docs/prompts/2026-12-08-implement.md`, og tilføj afsnittet i `docs/prompts/2026-12-04-constitution.md`, med det, gruppen selv har rettet, valgt fra eller tilføjet (skal skrives af gruppen) per Constitution 12 (partial)
 - [X] T069 Skriv testrapporten `docs/test/testrapport.md` med én række pr. testpunkt i constitution princip 11 (verificering hos Nets, afventende/afviste/annullerede betalinger, manglende svar, gentagne og samtidige bekræftelser, intern/ekstern pris og forsøg på at sende pris eller gæstetype, 401/403 og øvrige fejlkoder, import og adskillelse af kilder), hvilke testfiler der dækker det, og resultatet af seneste kørsel for begge faser; henvis til k6-rapporterne per Constitution 11, SC-003 (partial)
+
+---
+
+## Phase 10: Feedback fra Martine (2026-12-11)
+
+Tilføjet efter Martines feedback på PoC'en (spec, Clarifications session 2026-12-11; plan,
+afsnittet "Ændringer efter feedback fra Martine"). Numrene fortsætter efter T073 i tasks2.md.
+Implementeret i commit `1f10183`; de åbne tasks er dokumentation, demo og gruppens egne ændringer.
+
+**Afhængigheder**: T074 før T075–T078 og T080. T079 før T080. Backend (T074–T081) før frontend
+(T082–T085). T087 kan laves sideløbende med T088.
+
+### Backend
+
+- [X] T074 Migration `backend/migrations/007_guests_and_weekly_menu.js`: `lunch_purchases.guest_count` (0–5) og `guest_unit_price_ore`; fjern `users.declared_guest_type`, `confirmed_guest_type`, `guest_type_confirmed_by`, `guest_type_confirmed_at` og tabellen `email_verifications`; afslut gæsteprisen 61,90 kr. og indsæt 60,95 kr. (prishistorik bevares); opret `menu_days`; `down` genskaber de gamle views per FR-003, FR-021, FR-024, FR-034
+- [X] T075 [US3] Profil kun med lejermail: `register()` i `backend/src/modules/users/users.service.js` afviser mails uden for aktive `lessee_domains` (400, felt `email`); `PATCH /api/me` tager kun `name` og `defaultHubId`; fjern `email-verification.js`, `/me/guest-type/…` og `/admin/users…`; test i `backend/tests/integration/health-auth.test.js` og `lunch-price.test.js` per FR-001, FR-003, FR-022, SC-008
+- [X] T076 [US1] [US3] Gæster som tilkøb i `backend/src/modules/lunch/`: `guestCount` (0–5, zod) på `POST /api/lunch/purchases`; beløb = medarbejderpris + guestCount × gæstepris; en afventende betaling genbruges kun ved samme salgssted, frokost og antal gæster; `GET /api/lunch/menu` giver `guestPriceOre`, `maxGuests` og `todaysMenu`; test først i `backend/tests/integration/lunch-price.test.js` (beløb, højst 5, genbrug) per FR-003, FR-004, FR-005, SC-008
+- [X] T077 [US2] Kvitteringen giver `guestCount` og `validAllDay`; købet giver `guestCount` og `guestUnitPriceOre` (`backend/src/modules/lunch/lunch.service.js`); test i `lunch-price.test.js` per FR-013, FR-016
+- [X] T078 [US5] `reporting.v_sales` deler et frokostkøb med gæster i en medarbejderrække (`internal`, antal 1) og en gæsterække (`external`, antal = gæster); `v_daily_sales` tæller personer; test i `backend/tests/integration/reporting-view.test.js` per FR-024, FR-029, SC-006
+- [X] T079 [P] [US6] `MenuSource`-interface i `backend/src/adapters/menu-source/` med `FakeMenuSource` (to faste ugeplaner) og `HttpMenuSource` (`GET ?from=&to=`, timeout, `MenuSourceError`); `MENU_SOURCE`, `MENU_API_URL` og `MENU_TIMEOUT_MS` i `backend/src/config.js` per FR-034, C8
+- [X] T080 [US6] Modulet `backend/src/modules/menu/`: `menu_days` læses og hentes ved første visning, søndagsjob hver time (henter næste uge én gang om søndagen, dansk tid), `GET /api/menu/week` og `POST /api/admin/menu/refresh`; kobles på i `app.js` og `server.js`; test først i `backend/tests/integration/menu.test.js` (mandag–fredag, søndagsjob, 401/403, HTTP-format og fejl) per FR-033–FR-035, SC-010
+- [X] T081 Kontrakt: ret `.specify/memory/contracts/openapi-core.yaml` (fjern gæstetype-endpoints og -felter, tilføj `guestCount`, `LunchMenuItem`, `MenuWeek`, `/menu/week`, `/admin/menu/refresh`) og flet `backend/openapi.yaml` med `tools/merge-openapi.mjs --with-takeaway`; `routes-documented.test.js` består per C8
+
+### Frontend
+
+- [X] T082 [P] [US1] [US3] `frontend/src/components/GuestCounter.tsx` og "Tag gæster med" i `frontend/app/(guest)/lunch/index.tsx` med dagens ret; `pay.tsx` viser opdelingen (din frokost, N × gæstepris, i alt) og sender `guestCount` per FR-003, FR-006, FR-033
+- [X] T083 [P] [US2] `frontend/src/components/PaymentScreen.tsx` viser "1 + N gæster" med stor skrift og "gælder hele dagen" (ur uden nedtælling); forsiden og *Mine køb* viser gæster og "Gælder hele dagen" per FR-013, FR-016
+- [X] T084 [P] [US3] [US4] Fjern gæstetype fra brugerfladen: kortet på `profile.tsx`, `verify-email.tsx`, `admin/guests.tsx` og menupunktet "Gæstetyper"; `register.tsx` beder om arbejdsmail; `admin/products.tsx` viser "Medarbejderpris" og "Gæstepris" (kun medarbejderpris for takeaway); `admin/lessees.tsx` forklarer, at domænerne styrer oprettelse per FR-001, FR-021, FR-022
+- [X] T085 [P] [US6] `frontend/src/components/WeekMenu.tsx`, `frontend/app/(guest)/menu.tsx` (denne og næste uge, dagens ret fremhævet) og `frontend/app/admin/menu.tsx` (sidst hentet, "Hent denne og næste uge"); menupunktet *Ugens menu* for medarbejder og admin per FR-033, FR-034
+
+### Seed, drift og dokumentation
+
+- [X] T086 Seed (`backend/seed/index.js`): medarbejderne `mette@klp.test`, `ivan@klp.test`, `anna@oerestad-raadgivning.test` og gæstepris 6.095 øre; `README.md` (testbrugere, ugens menu, demoforløb), `.env.example` (`MENU_SOURCE`, `MENU_API_URL`) og `load/k6/common.js` (k6-brugere på `klp.test`) per C10
+- [ ] T087 Opdatér dokumenter, der stadig beskriver gæstetyper: `.specify/data-model-fase1.md` (users uden gæstetype, `lunch_purchases.guest_count` og `guest_unit_price_ore`, `menu_days`, pristyper), `.specify/research-fase1.md`, `.specify/quickstart.md` (demotrin med gæster og ugens menu i stedet for mailbekræftelse), `docs/tableau/README.md` (opdelingen i medarbejder og gæster) og `docs/test/testrapport.md` (række 5 henviser til den slettede `users-guest-type.test.js`; tilføj rækker for gæster som tilkøb og `menu.test.js` og resultatet af seneste kørsel) per Constitution 11, 12
+- [ ] T088 Visuel kontrol og skærmbilleder til rapporten efter `docker compose down -v && docker compose up --build`: køb med 2 gæster, betalingsskærm med "1 + 2 gæster", forsiden med "Gælder hele dagen", *Ugens menu* og admin "Ugens menu" på iPhone og computer per FR-018, SC-005
+- [ ] T089 CRITICAL: Udfyld "Egne ændringer" i `docs/prompts/2026-12-11-feedback-martine.md` med det, gruppen selv har rettet, valgt fra eller tilføjet (skal skrives af gruppen) per Constitution 12
+- [ ] T090 [US6] Afklar med Martine, om Madkastellet har et menu-API (adresse og format). Findes det, tilpasses `HttpMenuSource` og `MENU_API_URL` sættes; ellers beskrives det i rapporten som TO-BE, og testkilden bruges i demoen per FR-034, Assumptions
+- [ ] T091 (udskudt, efter aflevering) Aktiveringsmail ved oprettelse af profil, så det verificeres, at mailen på lejerdomænet tilhører brugeren; kan genbruge `MailSender` og Mailpit per Clarifications 2026-12-11 (kendt begrænsning), C7
