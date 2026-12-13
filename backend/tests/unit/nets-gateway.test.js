@@ -39,7 +39,43 @@ describe('NetsGateway', () => {
     await gateway.createPayment({ reference:'purchase-id', amountOre:3095 });
     const payload = JSON.parse(fetchImpl.mock.calls[0][1].body);
     expect(payload.checkout.integrationType).toBe('EmbeddedCheckout');
+    expect(payload.checkout.url).toBe('http://localhost:8080/lunch/checkout?purchaseId=purchase-id');
+    expect(payload.checkout.returnUrl).toBeUndefined();
     expect(payload.notifications).toBeUndefined();
+  });
+  it('bruger HostedPaymentPage for den allowlistede LAN-origin i development Sandbox', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ paymentId:'test-id',hostedPaymentPageUrl:'https://test.checkout.dibspayment.eu/hostedpaymentpage/test' }, 201));
+    const gateway = new NetsGateway({ fetchImpl, settings: {
+      ...settings, PUBLIC_WEB_URL: 'http://localhost:8080',
+      WEB_ORIGINS: ['http://localhost:8080', 'http://192.168.0.38:8080'], isInsecureLanDemo: true,
+      LAN_WEB_HOST: '192.168.0.38',
+    } });
+    const result = await gateway.createPayment({ reference:'purchase-id', amountOre:3095, purpose:'takeaway', webOrigin:'http://192.168.0.38:8080' });
+    const payload = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(payload.checkout).toMatchObject({
+      integrationType:'HostedPaymentPage',
+      returnUrl:'http://192.168.0.38:8080/takeaway/return?purchaseId=purchase-id',
+      cancelUrl:'http://192.168.0.38:8080/takeaway/return?purchaseId=purchase-id&checkoutCancelled=1',
+    });
+    expect(payload.checkout.url).toBeUndefined();
+    expect(payload.checkout.termsUrl).toBe('http://192.168.0.38:8080/terms.html');
+    expect(payload.notifications).toBeUndefined();
+    expect(result).toMatchObject({checkoutMode:'hosted',checkoutUrl:'https://test.checkout.dibspayment.eu/hostedpaymentpage/test'});
+  });
+  it('afviser en checkout-origin, der ikke findes i den eksplicitte allowlist', async () => {
+    const fetchImpl = vi.fn();
+    const gateway = new NetsGateway({ fetchImpl, settings: {
+      ...settings, PUBLIC_WEB_URL:'http://localhost:8080', WEB_ORIGINS:['http://localhost:8080'], isInsecureLanDemo:true,
+      LAN_WEB_HOST: '192.168.0.38',
+    } });
+    await expect(gateway.createPayment({reference:'purchase-id',amountOre:3095,webOrigin:'http://192.168.0.38:8080'})).rejects.toMatchObject({code:'NETS_ORIGIN_NOT_ALLOWED'});
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+  it('afviser LAN-HTTP, når udviklingsflaget ikke er sat', async () => {
+    const fetchImpl = vi.fn();
+    const gateway = new NetsGateway({ fetchImpl, settings: { ...settings, PUBLIC_WEB_URL: 'http://192.168.0.38:8080', LAN_WEB_HOST: '192.168.0.38' } });
+    await expect(gateway.createPayment({ reference:'purchase-id', amountOre:3095 })).rejects.toMatchObject({ code:'NETS_HTTPS_REQUIRED' });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
   it('aflæser reservation og annullering fra Nets summary uden statusfelt', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ payment: { paymentId:'test-id', orderDetails:{ amount:3095, currency:'DKK', reference:'purchase-id' }, summary:{ reservedAmount:3095 } } }));

@@ -34,16 +34,45 @@ export class NetsGateway {
   }
 
   async createPayment(payment) {
-    const origin = new URL(this.config.PUBLIC_WEB_URL);
-    if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && origin.hostname === 'localhost')) throw Object.assign(new Error('Checkout kræver localhost eller HTTPS.'), { code: 'NETS_HTTPS_REQUIRED' });
-    const checkoutUrl = new URL(`/${payment.purpose === 'takeaway' ? 'takeaway' : 'lunch'}/checkout?purchaseId=${encodeURIComponent(payment.reference)}`, this.config.PUBLIC_WEB_URL).toString();
+    const checkoutOrigin = new URL(payment.webOrigin ?? this.config.PUBLIC_WEB_URL).origin;
+    const configuredOrigins = this.config.WEB_ORIGINS ?? [new URL(this.config.PUBLIC_WEB_URL).origin];
+    if (!configuredOrigins.includes(checkoutOrigin)) {
+      throw Object.assign(new Error('Checkout-origin er ikke tilladt.'), { code: 'NETS_ORIGIN_NOT_ALLOWED' });
+    }
+    const origin = new URL(checkoutOrigin);
+    const publicOrigin = new URL(this.config.PUBLIC_WEB_URL);
+    const allowedLanHttp = this.config.isInsecureLanDemo === true
+      && Boolean(this.config.LAN_WEB_HOST)
+      && origin.protocol === 'http:' && origin.hostname === this.config.LAN_WEB_HOST && origin.port === '8080';
+    if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && origin.hostname === 'localhost') && !allowedLanHttp) {
+      throw Object.assign(new Error('Checkout kræver localhost eller HTTPS; LAN-HTTP er kun tilladt i det afgrænsede Nets Sandbox-udviklingsmiljø.'), { code: 'NETS_HTTPS_REQUIRED' });
+    }
+    const checkoutUrl = new URL(`/${payment.purpose === 'takeaway' ? 'takeaway' : 'lunch'}/checkout?purchaseId=${encodeURIComponent(payment.reference)}`, checkoutOrigin).toString();
+    const returnUrl = checkoutUrl.replace('/checkout?', '/return?');
+    const cancelUrl = `${returnUrl}&checkoutCancelled=1`;
     const webhookUrl = new URL('/api/payments/webhooks/nets', this.config.PUBLIC_WEB_URL).toString();
-    const webhooks = origin.protocol === 'https:' && this.config.NETS_WEBHOOK_AUTH
+    const webhooks = publicOrigin.protocol === 'https:' && this.config.NETS_WEBHOOK_AUTH
       ? { webHooks: [{ eventName: 'payment.reservation.created.v2', url: webhookUrl, authorization: this.config.NETS_WEBHOOK_AUTH }] }
       : undefined;
     const grossAmount = amountToDkkMinorUnits(payment.amountOre);
     const netAmount = Math.round(grossAmount / 1.25);
     const taxAmount = grossAmount - netAmount;
+    const checkout = allowedLanHttp
+      ? {
+          integrationType: 'HostedPaymentPage',
+          returnUrl,
+          cancelUrl,
+          termsUrl: new URL('/terms.html', checkoutOrigin).toString(),
+          charge: false,
+          merchantHandlesConsumerData: true,
+        }
+      : {
+          integrationType: 'EmbeddedCheckout',
+          url: checkoutUrl,
+          termsUrl: new URL('/terms.html', checkoutOrigin).toString(),
+          charge: false,
+          merchantHandlesConsumerData: true,
+        };
     const result = await this.#request('/v1/payments', {
       method: 'POST',
       idempotencyKey: payment.reference,
@@ -54,20 +83,22 @@ export class NetsGateway {
           reference: payment.reference,
           items: [{ reference: payment.purpose === 'takeaway' ? 'takeaway' : 'lunch', name: payment.purpose === 'takeaway' ? 'Takeaway' : 'Frokost', quantity: 1, unit: 'pcs', unitPrice: netAmount, taxRate: 2500, taxAmount, grossTotalAmount: grossAmount, netTotalAmount: netAmount }],
         },
-        checkout: {
-          integrationType: 'EmbeddedCheckout',
-          url: checkoutUrl,
-          termsUrl: new URL('/terms.html', this.config.PUBLIC_WEB_URL).toString(),
-          charge: false,
-          merchantHandlesConsumerData: true,
-        },
+        checkout,
         paymentMethodsConfiguration: [{ name: 'Card', enabled: true }],
         myReference: payment.reference,
         ...(webhooks ? { notifications: webhooks } : {}),
       },
     });
     if (!result.paymentId) throw Object.assign(new Error('Nets oprettede ikke en checkout.'), { code: 'GATEWAY_INVALID_RESPONSE' });
-    return { gateway: 'nets_test', gatewayPaymentId: result.paymentId, checkoutUrl, status: 'pending' };
+    if (allowedLanHttp && !result.hostedPaymentPageUrl) throw Object.assign(new Error('Nets returnerede ikke en Hosted Checkout-adresse.'), { code: 'GATEWAY_INVALID_RESPONSE' });
+    if (allowedLanHttp) {
+      let hostedPage;
+      try { hostedPage = new URL(result.hostedPaymentPageUrl); } catch { throw Object.assign(new Error('Nets returnerede en ugyldig Hosted Checkout-adresse.'), { code: 'GATEWAY_INVALID_RESPONSE' }); }
+      if (hostedPage.protocol !== 'https:' || hostedPage.hostname !== 'test.checkout.dibspayment.eu' || !hostedPage.pathname.startsWith('/hostedpaymentpage/')) {
+        throw Object.assign(new Error('Nets returnerede en ugyldig Hosted Checkout-adresse.'), { code: 'GATEWAY_INVALID_RESPONSE' });
+      }
+    }
+    return { gateway: 'nets_test', gatewayPaymentId: result.paymentId, checkoutUrl: allowedLanHttp ? result.hostedPaymentPageUrl : checkoutUrl, checkoutMode: allowedLanHttp ? 'hosted' : 'embedded', status: 'pending' };
   }
 
   async getPayment(gatewayPaymentId) {

@@ -7,6 +7,7 @@ import { theme } from '../../src/ui/theme';
 const scriptUrl = 'https://test.checkout.dibspayment.eu/v1/checkout.js?v=1';
 type Checkout = { on: (event: string, callback: () => void) => void; cleanup?: () => void };
 type Dibs = { Checkout: new (options: { checkoutKey: string; paymentId: string; containerId: string; language: string }) => Checkout };
+type CheckoutDetails = { paymentId:string; checkoutKey?:string; checkoutMode:'embedded'|'hosted'; checkoutUrl?:string };
 
 export default function LunchCheckout({purpose='lunch'}:{purpose?:'lunch'|'takeaway'}) {
   const { purchaseId } = useLocalSearchParams<{ purchaseId: string }>();
@@ -16,7 +17,14 @@ export default function LunchCheckout({purpose='lunch'}:{purpose?:'lunch'|'takea
     if (Platform.OS !== 'web' || !purchaseId) return;
     let active = true; let checkout: Checkout | undefined;
     const start = async () => {
-      const data = await api<{ paymentId:string; checkoutKey:string }>(`/${purpose==='takeaway'?'takeaway/orders':'lunch/purchases'}/${encodeURIComponent(purchaseId)}/checkout`);
+      const data = await api<CheckoutDetails>(`/${purpose==='takeaway'?'takeaway/orders':'lunch/purchases'}/${encodeURIComponent(purchaseId)}/checkout`);
+      if (data.checkoutMode === 'hosted') {
+        const hostedUrl = data.checkoutUrl ? new URL(data.checkoutUrl) : null;
+        if (!hostedUrl || hostedUrl.protocol !== 'https:' || hostedUrl.hostname !== 'test.checkout.dibspayment.eu') throw new Error('Nets’ Hosted Checkout-adresse kunne ikke valideres.');
+        window.location.assign(hostedUrl.toString());
+        return;
+      }
+      if (!data.checkoutKey) throw new Error('Nets’ checkout-nøgle kunne ikke indlæses.');
       await new Promise<void>((resolve, reject) => {
         if ((window as unknown as { Dibs?: Dibs }).Dibs) return resolve();
         const script = document.createElement('script'); script.src = scriptUrl; script.async = true;

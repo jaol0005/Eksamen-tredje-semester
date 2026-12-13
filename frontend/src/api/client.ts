@@ -6,6 +6,27 @@ type ApiError = { code: string; message: string; details?: unknown };
 let csrfToken: string | null = null;
 export class HttpError extends Error { constructor(public status: number, public payload: ApiError) { super(payload.message); } }
 
+async function readApiResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T;
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  const body = await response.text();
+  let payload: ApiError | T;
+  try {
+    if (!body.trim()) throw new SyntaxError('Tomt API-svar');
+    payload = JSON.parse(body) as ApiError | T;
+  } catch {
+    const redirectedToWebPage = response.redirected || contentType.includes('text/html');
+    throw new HttpError(response.status, {
+      code: redirectedToWebPage ? 'ACCESS_REDIRECT' : 'INVALID_API_RESPONSE',
+      message: redirectedToWebPage
+        ? 'Appens API-kald blev sendt til en login- eller adgangsside. Åbn appen fra hjemmeskærmen, gennemfør Cloudflare-login, og prøv igen.'
+        : `Appen modtog et tomt eller ugyldigt API-svar (HTTP ${response.status}). Kontrollér forbindelsen, og prøv igen.`,
+    });
+  }
+  if (!response.ok) throw new HttpError(response.status, payload as ApiError);
+  return payload as T;
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
   const headers = new Headers(options.headers);
@@ -16,17 +37,19 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const emailLinkConfirmation = path === '/me/guest-type/email-verification/confirm';
   if (Platform.OS === 'web' && !anonymousAuth && !emailLinkConfirmation && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     if (!csrfToken) {
-      const csrfResponse = await fetch(`${API_BASE_URL}/auth/csrf`, { credentials: 'include' });
-      if (!csrfResponse.ok) throw new HttpError(csrfResponse.status, await csrfResponse.json());
-      csrfToken = (await csrfResponse.json()).csrfToken;
+      let csrfResponse: Response;
+      try { csrfResponse = await fetch(`${API_BASE_URL}/auth/csrf`, { credentials: 'include' }); }
+      catch { throw new HttpError(0, { code: 'NETWORK_ERROR', message: 'Forbindelsen til appen blev afbrudt. Kontrollér internet- og Cloudflare-forbindelsen, og prøv igen.' }); }
+      const csrfPayload = await readApiResponse<{ csrfToken: string }>(csrfResponse);
+      csrfToken = csrfPayload.csrfToken;
     }
     headers.set('x-csrf-token', csrfToken!);
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, method, headers, credentials: Platform.OS === 'web' ? 'include' : 'omit' });
-  if (response.status === 204 || (response.status === 202 && path === '/me/guest-type/email-verification')) return undefined as T;
-  const payload = await response.json();
-  if (!response.ok) throw new HttpError(response.status, payload);
-  return payload as T;
+  let response: Response;
+  try { response = await fetch(`${API_BASE_URL}${path}`, { ...options, method, headers, credentials: Platform.OS === 'web' ? 'include' : 'omit' }); }
+  catch { throw new HttpError(0, { code: 'NETWORK_ERROR', message: 'Forbindelsen til appens API blev afbrudt. Kontrollér internet- og Cloudflare-forbindelsen, og prøv igen.' }); }
+  if (response.status === 202 && path === '/me/guest-type/email-verification') return undefined as T;
+  return readApiResponse<T>(response);
 }
 
 export async function login(email: string, password: string) {

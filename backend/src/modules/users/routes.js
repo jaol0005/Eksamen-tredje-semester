@@ -18,7 +18,7 @@ const credentials = z.object({ email: z.string().trim().email().max(254), passwo
 const registration = credentials.extend({ name: z.string().trim().min(1).max(120), defaultHubId: z.string().uuid() }).strict();
 const profilePatch = z.object({ name: z.string().trim().min(1).max(120).optional(), defaultHubId: z.string().uuid().nullable().optional(), declaredGuestType: z.enum(['internal', 'external']).optional() }).strict();
 function verifyWebOrigin(request, _response, next) {
-  if (request.body.platform === 'web' && request.get('origin') !== config.WEB_ORIGIN) {
+  if (request.body.platform === 'web' && !config.WEB_ORIGINS.includes(request.get('origin'))) {
     return next(Object.assign(new Error('Web-origin kunne ikke valideres.'), { status: 403, code: 'FORBIDDEN' }));
   }
   return next();
@@ -51,7 +51,7 @@ async function hasActiveLesseeDomain(email, client = pool) {
   return rowCount > 0;
 }
 
-async function issueVerification(userId, email) {
+async function issueVerification(userId, email, baseUrl = config.PUBLIC_WEB_URL) {
   const token = randomBytes(32).toString('base64url');
   await withTransaction(async (client) => {
     await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
@@ -66,7 +66,7 @@ async function issueVerification(userId, email) {
     await client.query(`INSERT INTO email_verifications(user_id,email,token_hash,expires_at)
       VALUES($1,$2,$3,now()+interval '24 hours')`, [userId,email,createHash('sha256').update(token).digest('hex')]);
   });
-  await sendGuestTypeVerification({ to: email, token });
+  await sendGuestTypeVerification({ to: email, token, baseUrl });
 }
 
 router.post('/register', limitRegistration, validate(registration), verifyWebOrigin, async (request, response) => {
@@ -88,7 +88,8 @@ router.post('/register', limitRegistration, validate(registration), verifyWebOri
   if (!result) throw conflict('Mailadressen er allerede registreret.');
   let verificationEmailSent = null;
   if (declaredGuestType === 'internal') {
-    try { await issueVerification(result.id, email); verificationEmailSent = true; }
+    const verificationBaseUrl = platform === 'web' ? request.get('origin') : config.PUBLIC_WEB_URL;
+    try { await issueVerification(result.id, email, verificationBaseUrl); verificationEmailSent = true; }
     catch (error) {
       if (error.status === 429) throw error;
       verificationEmailSent = false;
@@ -145,7 +146,8 @@ router.post('/me/guest-type/email-verification', authenticate, requireMutationPr
   validate(z.object({ email: z.string().email().max(254) }).strict()), async (request, response) => {
     const email = request.body.email.trim().toLowerCase();
     if (!await hasActiveLesseeDomain(email)) return response.status(422).json({ code: 'INVALID_LESSEE_DOMAIN', message: 'E-maildomænet tilhører ikke en aktiv lejer.' });
-    await issueVerification(request.auth.user.id, email);
+    const verificationBaseUrl = request.auth.isCookie ? request.get('origin') : config.PUBLIC_WEB_URL;
+    await issueVerification(request.auth.user.id, email, verificationBaseUrl);
     await pool.query("UPDATE users SET declared_guest_type='internal' WHERE id=$1 AND confirmed_guest_type='external'", [request.auth.user.id]);
     return response.status(202).end();
   });

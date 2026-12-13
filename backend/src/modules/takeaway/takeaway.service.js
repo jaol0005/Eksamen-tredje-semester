@@ -18,7 +18,7 @@ export async function getOrder(user,id){
  if(!rows[0])throw Object.assign(new Error('Bestillingen blev ikke fundet.'),{status:404,code:'NOT_FOUND'});const order=rows[0];return {...order,...(order.visualStatus==='active'?{theme:dailyTheme(order.pickupDate)}:{})};
 }
 export async function mine(user){const {rows}=await pool.query('SELECT id FROM takeaway_orders WHERE user_id=$1 ORDER BY created_at DESC',[user.id]);return Promise.all(rows.map(row=>getOrder(user,row.id)));}
-export async function createOrder(user,{hubId,quantity,pickupAt,requestKey}){
+export async function createOrder(user,{hubId,quantity,pickupAt,requestKey,webOrigin=config.PUBLIC_WEB_URL}){
  const id=randomUUID(),paymentId=randomUUID();const created=await withTransaction(async(client)=>{
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`takeaway:${user.id}`]);
   const old=await client.query(`SELECT o.id,o.hub_id,o.quantity,o.pickup_at,p.status,p.gateway_payment_id,p.checkout_url,p.amount_ore,p.gateway FROM takeaway_orders o JOIN payments p ON p.id=o.payment_id WHERE o.user_id=$1 AND (p.request_key=$2 OR p.status='pending') ORDER BY (p.request_key=$2) DESC LIMIT 1`,[user.id,requestKey]);
@@ -31,7 +31,7 @@ export async function createOrder(user,{hubId,quantity,pickupAt,requestKey}){
  });
  if(created.reused&&created.status!=='pending')return {orderId:created.id,status:created.status,reused:true};
  if(created.reused&&created.checkout_url&&(typeof paymentGateway.hasPayment!=='function'||paymentGateway.hasPayment(created.gateway_payment_id)))return {orderId:created.id,status:'pending',paymentGateway:created.gateway,checkoutUrl:created.checkout_url,reused:true};
- if(!createInFlight.has(created.id))createInFlight.set(created.id,(async()=>{const p=await paymentGateway.createPayment({reference:created.id,amountOre:created.amount_ore,purpose:'takeaway'});await pool.query('UPDATE payments SET gateway_payment_id=$2,checkout_url=$3 WHERE id=$1 AND status=\'pending\'',[created.payment_id??(await pool.query('SELECT payment_id FROM takeaway_orders WHERE id=$1',[created.id])).rows[0].payment_id,p.gatewayPaymentId,p.checkoutUrl]);return p;})());
+ if(!createInFlight.has(created.id))createInFlight.set(created.id,(async()=>{const p=await paymentGateway.createPayment({reference:created.id,amountOre:created.amount_ore,purpose:'takeaway',webOrigin});await pool.query('UPDATE payments SET gateway_payment_id=$2,checkout_url=$3 WHERE id=$1 AND status=\'pending\'',[created.payment_id??(await pool.query('SELECT payment_id FROM takeaway_orders WHERE id=$1',[created.id])).rows[0].payment_id,p.gatewayPaymentId,p.checkoutUrl]);return p;})());
  try{const p=await createInFlight.get(created.id);return {orderId:created.id,status:'pending',paymentGateway:p.gateway,checkoutUrl:p.checkoutUrl,reused:created.reused};}finally{createInFlight.delete(created.id);}
 }
 export async function verify(user,id){await getOrder(user,id);await service.verifyByTakeawayId(id);return getOrder(user,id);}

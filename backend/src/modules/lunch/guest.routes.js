@@ -32,7 +32,8 @@ router.get('/lunch/availability', authenticate, requireRole('guest'), async (req
 });
 
 router.post('/lunch/purchases', authenticate, requireMutationProtection, requireRole('guest'), validate(purchaseInput), async (request, response) => {
-  const result = await createPurchase(request.auth.user, request.body);
+  const webOrigin = request.auth.isCookie ? request.get('origin') : config.PUBLIC_WEB_URL;
+  const result = await createPurchase(request.auth.user, { ...request.body, webOrigin });
   return response.status(result.reused ? 200 : 201).json(result);
 });
 
@@ -50,11 +51,13 @@ router.get('/lunch/tickets/:ticketId', authenticate, requireRole('guest'), async
 
 router.get('/lunch/purchases/mine', authenticate, requireRole('guest'), async (request, response) => response.json(await listMine(request.auth.user)));
 router.get('/lunch/purchases/:purchaseId/checkout', authenticate, requireRole('guest'), validate(idInput, 'params'), async (request, response) => {
-  const { rows } = await pool.query(`SELECT p.gateway_payment_id FROM payments p JOIN lunch_purchases lp ON lp.payment_id=p.id
+  const { rows } = await pool.query(`SELECT p.gateway_payment_id,p.checkout_url FROM payments p JOIN lunch_purchases lp ON lp.payment_id=p.id
     WHERE lp.id=$1 AND p.user_id=$2 AND p.status='pending' AND p.gateway='nets_test'`, [request.params.purchaseId, request.auth.user.id]);
   if (!rows[0]?.gateway_payment_id || !config.NETS_CHECKOUT_KEY) return response.status(404).json({ code:'NOT_FOUND', message:'Betalingen er ikke tilgængelig.' });
   response.set('Cache-Control', 'no-store');
-  return response.json({ paymentId: rows[0].gateway_payment_id, checkoutKey: config.NETS_CHECKOUT_KEY });
+  const checkoutMode = rows[0].checkout_url?.startsWith('https://test.checkout.dibspayment.eu/hostedpaymentpage/') ? 'hosted' : 'embedded';
+  return response.json({ paymentId: rows[0].gateway_payment_id, checkoutMode,
+    ...(checkoutMode === 'hosted' ? { checkoutUrl: rows[0].checkout_url } : { checkoutKey: config.NETS_CHECKOUT_KEY }) });
 });
 router.get('/lunch/purchases/:purchaseId', authenticate, requireRole('guest'), validate(idInput, 'params'), async (request, response) => response.json(await purchaseById(request.auth.user, request.params.purchaseId)));
 router.post('/lunch/purchases/:purchaseId/verify', authenticate, requireMutationProtection, requireRole('guest'), validate(idInput, 'params'), async (request, response) => {

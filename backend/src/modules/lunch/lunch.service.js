@@ -10,11 +10,11 @@ import { slots } from '../takeaway/takeaway.service.js';
 const paymentService = new PaymentService();
 const checkoutCreation = new Map();
 
-async function createExternalCheckout({ paymentId, purchaseId, amountOre, productName }) {
+async function createExternalCheckout({ paymentId, purchaseId, amountOre, productName, webOrigin }) {
   if (checkoutCreation.has(paymentId)) return checkoutCreation.get(paymentId);
   const pending = (async () => {
     let external;
-    try { external = await paymentGateway.createPayment({ reference: purchaseId, amountOre, productName }); }
+    try { external = await paymentGateway.createPayment({ reference: purchaseId, amountOre, productName, webOrigin }); }
     catch (error) {
       if (error.code === 'GATEWAY_TIMEOUT') throw Object.assign(new Error('Betalingsudbyderen svarede ikke. Betalingen står afventende; prøv igen om lidt.'), { status: 504, code: 'GATEWAY_TIMEOUT' });
       if (config.PAYMENT_GATEWAY === 'nets_test') throw Object.assign(new Error('Nets-testmiljøet kunne ikke oprette betalingslinket.'), { status: 502, code: 'PAYMENT_GATEWAY_ERROR' });
@@ -58,7 +58,7 @@ export async function getAvailability(outletId, client = pool, at = null) {
   return rows;
 }
 
-export async function createPurchase(user, { outletId, productId, method = 'card', internalCount, externalCount, serviceDates, requestKey, takeaway }) {
+export async function createPurchase(user, { outletId, productId, method = 'card', internalCount, externalCount, serviceDates, requestKey, takeaway, webOrigin = config.PUBLIC_WEB_URL }) {
   const inside = internalCount ?? (user.confirmed_guest_type === 'internal' ? 1 : 0);
   const outside = externalCount ?? (user.confirmed_guest_type === 'external' ? 1 : 0);
   if ((inside && user.confirmed_guest_type !== 'internal') || (!inside && !outside) || (user.confirmed_guest_type !== 'internal' && outside !== 1)) throw Object.assign(new Error('Antallet passer ikke til din bekræftede gæstetype.'), { status: 400, code: 'INVALID_GUEST_COUNTS' });
@@ -114,7 +114,7 @@ export async function createPurchase(user, { outletId, productId, method = 'card
   if (created.reused && created.status && created.status !== 'pending') return created;
   const canResumeExisting = typeof paymentGateway.hasPayment !== 'function' || paymentGateway.hasPayment(created.gatewayPaymentId);
   if (created.reused && created.checkoutUrl && canResumeExisting) return { ...created, status: 'pending' };
-  const external = await createExternalCheckout({ paymentId:created.paymentId,purchaseId:created.purchaseId,amountOre:created.amountOre,productName:created.productName });
+  const external = await createExternalCheckout({ paymentId:created.paymentId,purchaseId:created.purchaseId,amountOre:created.amountOre,productName:created.productName,webOrigin });
   return { ...created, gatewayPaymentId: external.gatewayPaymentId, paymentGateway: external.gateway, checkoutUrl: external.checkoutUrl, status: 'pending', reused: false };
 }
 

@@ -3,9 +3,10 @@ import { pool } from '../db/index.js';
 import { config } from '../config.js';
 import { forbidden, unauthorized } from '../lib/errors.js';
 
-const cookieName = '__Host-madkastellet_session';
+const secureCookieName = '__Host-madkastellet_session';
+const lanCookieName = 'madkastellet_session_dev';
 
-export function readCookie(header = '', name = cookieName) {
+export function readCookie(header = '', name = secureCookieName) {
   const entry = header.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
   return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined;
 }
@@ -15,9 +16,10 @@ export function issueToken(user, jti) {
 }
 
 export function setWebSession(response, token) {
-  response.cookie(cookieName, token, {
+  const isLanOrigin = config.isInsecureLanDemo && response.req?.get('origin') === `http://${config.LAN_WEB_HOST}:8080`;
+  response.cookie(isLanOrigin ? lanCookieName : secureCookieName, token, {
     httpOnly: true,
-    secure: !config.isTest,
+    secure: !config.isTest && !isLanOrigin,
     sameSite: 'lax',
     path: '/',
     maxAge: 12 * 60 * 60 * 1000,
@@ -25,7 +27,8 @@ export function setWebSession(response, token) {
 }
 
 export function clearWebSession(response) {
-  response.clearCookie(cookieName, { httpOnly: true, secure: !config.isTest, sameSite: 'lax', path: '/' });
+  const isLanOrigin = config.isInsecureLanDemo && response.req?.get('origin') === `http://${config.LAN_WEB_HOST}:8080`;
+  response.clearCookie(isLanOrigin ? lanCookieName : secureCookieName, { httpOnly: true, secure: !config.isTest && !isLanOrigin, sameSite: 'lax', path: '/' });
 }
 
 export function createCsrfToken(jti) {
@@ -34,7 +37,7 @@ export function createCsrfToken(jti) {
 
 export async function authenticate(request, _response, next) {
   const bearer = request.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
-  const token = bearer ?? readCookie(request.headers.cookie);
+  const token = bearer ?? readCookie(request.headers.cookie, secureCookieName) ?? (config.isInsecureLanDemo ? readCookie(request.headers.cookie, lanCookieName) : undefined);
   if (!token) return next(unauthorized());
   let claims;
   try {
@@ -67,7 +70,7 @@ export function requireMutationProtection(request, _response, next) {
   const origin = request.get('origin');
   const csrf = request.get('x-csrf-token');
   try {
-    if (origin !== config.WEB_ORIGIN || !csrf) throw forbidden();
+    if (!config.WEB_ORIGINS.includes(origin) || !csrf) throw forbidden();
     const claims = jwt.verify(csrf, config.JWT_SECRET);
     if (claims.purpose !== 'csrf' || claims.jti !== request.auth.jti) throw forbidden();
     return next();

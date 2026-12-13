@@ -1,9 +1,9 @@
 import nodemailer from 'nodemailer';
 import { config } from '../../config.js';
 
-export async function sendGuestTypeVerification({ to, token }) {
+export async function sendGuestTypeVerification({ to, token, baseUrl = config.PUBLIC_WEB_URL }) {
   if (!config.SMTP_URL) throw Object.assign(new Error('Mail er ikke konfigureret.'), { status: 503, code: 'MAIL_UNAVAILABLE' });
-  const link = new URL(`/verify-email?token=${encodeURIComponent(token)}`, config.PUBLIC_WEB_URL).toString();
+  const link = new URL(`/verify-email?token=${encodeURIComponent(token)}`, baseUrl).toString();
   const transport = nodemailer.createTransport(config.SMTP_URL);
   try {
     await transport.sendMail({
